@@ -83,6 +83,13 @@ class LauncherSettings(context: Context) {
         prefs.edit().apply { if (settings == GameSettings.DEFAULT) remove(key) else putString(key, settings.toJson()) }.apply()
     }
 
+    /** Epoch millis of the last launch from the launcher (0 = never); feeds the "Recently Played" filter. */
+    fun lastPlayed(gamePath: String): Long = prefs.getLong(KEY_LAST_PLAYED_PREFIX + gamePath, 0L)
+
+    fun markPlayed(gamePath: String, timeMillis: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(KEY_LAST_PLAYED_PREFIX + gamePath, timeMillis).apply()
+    }
+
     /** Per-game GPU driver override (keyed by game path): null follows [gpuDriverId]. */
     fun gameGpuDriverOverride(gamePath: String): String? =
         prefs.getString(KEY_GPU_DRIVER_GAME_PREFIX + gamePath, null)
@@ -119,5 +126,6 @@ class LauncherSettings(context: Context) {
         private const val KEY_GPU_TURBO = "gpu_turbo"
         private const val KEY_GAME_SETTINGS_PREFIX = "game_settings:"
         private const val KEY_GAME_PRESETS_PREFIX = "game_presets:"
+        private const val KEY_LAST_PLAYED_PREFIX = "last_played:"
     }
 }

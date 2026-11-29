@@ -4,7 +4,7 @@ PlayStation 5 emulator for Android (ARM64), built from open-source parts:
 
 * **Emulation core** – C++ (`src/`, `CMakeLists.txt`, `3rdparty/`). Guest x86-64 code runs on an embedded FEXCore JIT,
   GPU work is translated to Vulkan (Adreno + Mesa Turnip).
-* **Launcher** – Kotlin/Java (`android/`): dark PS5-style UI with two tabs, **Games** and **Settings**. English only for now.
+* **Launcher** – Kotlin/Java (`android/`): dark PS5-style portrait UI with bottom navigation (**Games**, **Search**, **Settings**); the game itself runs in landscape. English only for now.
 
 > Not affiliated with Sony Interactive Entertainment. No games, keys or system software are included.
 > Use only game dumps that you own.

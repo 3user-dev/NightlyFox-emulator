@@ -14,26 +14,34 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.text.Editable
+import android.text.InputType
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.util.Log
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.Space
 import android.widget.TextView
 import com.nightlyfox.ps5.hud.HudMode
 import com.nightlyfox.ps5.input.OverlayProfileStore
 import com.nightlyfox.ps5.library.CoverLoader
+import com.nightlyfox.ps5.library.GameFilter
 import com.nightlyfox.ps5.library.GameGridAdapter
+import com.nightlyfox.ps5.library.GameSearch
 import com.nightlyfox.ps5.library.GameSettingsDialog
 import com.nightlyfox.ps5.presets.GamePresets
 import java.io.File
@@ -41,7 +49,8 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * NightlyFox home screen with two tabs: Games (library tiles) and Settings.
+ * NightlyFox home screen (portrait, Eden-style bottom navigation): Games (library tiles), Search
+ * (title search with filters) and Settings (list of sections, each opening its own screen).
  * Checks all-files access, picks and scans the games folder and launches [GameActivity].
  */
 class MainActivity : Activity() {
@@ -58,17 +67,27 @@ class MainActivity : Activity() {
     private lateinit var grantButton: Button
     private lateinit var storageBanner: LinearLayout
     private lateinit var folderPath: TextView
-    private lateinit var resolutionGroup: RadioGroup
-    private lateinit var renderScaleGroup: RadioGroup
     private lateinit var message: TextView
     private lateinit var scanStatus: TextView
     private lateinit var covers: CoverLoader
     private lateinit var grid: GameGridAdapter
     private lateinit var gameSettings: GameSettingsDialog
+    private lateinit var searchGrid: GameGridAdapter
+    private lateinit var searchInput: EditText
+    private lateinit var searchEmpty: TextView
+    private val filterChips = mutableListOf<TextView>()
+    private var searchFilter = GameFilter.ALL
+    private var allGames: List<GameEntry> = emptyList()
     private lateinit var gamesPage: View
+    private lateinit var searchPage: View
     private lateinit var settingsPage: View
-    private lateinit var tabGames: TextView
-    private lateinit var tabSettings: TextView
+    private lateinit var pages: List<View>
+    private lateinit var navItems: List<LinearLayout>
+    private var currentTab = TAB_GAMES
+    private lateinit var settingsMenu: View
+    private lateinit var settingsDetail: View
+    private lateinit var settingsDetailTitle: TextView
+    private lateinit var settingsDetailBody: FrameLayout
     private var activeGpuLabel: TextView? = null
 
     private val Int.dp: Int get() = (this * resources.displayMetrics.density).toInt()
@@ -86,6 +105,7 @@ class MainActivity : Activity() {
         )
         covers = CoverLoader(targetPx = COVER_DP.dp)
         grid = GameGridAdapter(this, covers, COVER_DP.dp, onPlay = ::launch, onSettings = { gameSettings.show(it) })
+        searchGrid = GameGridAdapter(this, covers, COVER_DP.dp, onPlay = ::launch, onSettings = { gameSettings.show(it) })
         gameSettings = GameSettingsDialog(
             activity = this,
             settings = settings,
@@ -150,8 +170,8 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------------------------------------
 
     private fun buildUi(): View {
-        window.statusBarColor = NightTheme.TOP_BAR
-        window.navigationBarColor = NightTheme.BG
+        window.statusBarColor = NightTheme.BG
+        window.navigationBarColor = NightTheme.TOP_BAR
 
         nativeStatus = label(
             if (NativeLibrary.isInstalled(this)) "● Core ready" else "Core missing: " + NativeLibrary.FILE_NAME,
@@ -163,8 +183,6 @@ class MainActivity : Activity() {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.MIDDLE
         }
-        resolutionGroup = buildResolutionGroup()
-        renderScaleGroup = buildRenderScaleGroup()
         message = label("", sizeSp = 11f, secondary = true).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -177,41 +195,26 @@ class MainActivity : Activity() {
         }
 
         gamesPage = buildGamesPage()
+        searchPage = buildSearchPage().apply { visibility = View.GONE }
         settingsPage = buildSettingsPage().apply { visibility = View.GONE }
+        pages = listOf(gamesPage, searchPage, settingsPage)
 
-        tabGames = tabButton("Games") { selectTab(games = true) }
-        tabSettings = tabButton("Settings") { selectTab(games = false) }
-        selectTab(games = true)
+        val pageHost = FrameLayout(this).apply {
+            pages.forEach { addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        }
 
-        val topBar = LinearLayout(this).apply {
+        navItems = listOf(
+            navItem(android.R.drawable.ic_menu_gallery, "Games", TAB_GAMES),
+            navItem(android.R.drawable.ic_menu_search, "Search", TAB_SEARCH),
+            navItem(android.R.drawable.ic_menu_preferences, "Settings", TAB_SETTINGS),
+        )
+        val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(16.dp, 6.dp, 16.dp, 6.dp)
             setBackgroundColor(NightTheme.TOP_BAR)
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(ImageView(context).apply {
-                    setImageResource(R.drawable.fox_logo)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    contentDescription = "NightlyFox"
-                }, LinearLayout.LayoutParams(34.dp, 34.dp))
-                addView(label("NightlyFox", sizeSp = 18f, bold = true).apply {
-                    setPadding(10.dp, 0, 0, 0)
-                })
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(tabGames, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = 8.dp })
-            addView(tabSettings)
-            addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL or Gravity.END
-                addView(nativeStatus)
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+            setPadding(8.dp, 8.dp, 8.dp, 8.dp)
+            navItems.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
         }
-
-        val pages = FrameLayout(this).apply {
-            addView(gamesPage, FrameLayout.LayoutParams(-1, -1))
-            addView(settingsPage, FrameLayout.LayoutParams(-1, -1))
-        }
+        selectTab(TAB_GAMES)
 
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -222,37 +225,73 @@ class MainActivity : Activity() {
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 insets
             }
-            addView(topBar, LinearLayout.LayoutParams(-1, -2))
-            addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(message, LinearLayout.LayoutParams(-1, -2))
+            addView(bottomBar, LinearLayout.LayoutParams(-1, -2))
         }
     }
 
-    private fun selectTab(games: Boolean) {
-        gamesPage.visibility = if (games) View.VISIBLE else View.GONE
-        settingsPage.visibility = if (games) View.GONE else View.VISIBLE
-        styleTab(tabGames, games)
-        styleTab(tabSettings, !games)
+    // ----- Bottom navigation (Games / Search / Settings) ------------------------------------------
+
+    private class NavParts(val icon: ImageView, val pill: View, val caption: TextView)
+
+    private fun navItem(iconRes: Int, title: String, tab: Int): LinearLayout {
+        val icon = ImageView(this).apply {
+            setImageResource(iconRes)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = title
+        }
+        val pill = FrameLayout(this).apply {
+            addView(icon, FrameLayout.LayoutParams(22.dp, 22.dp, Gravity.CENTER))
+        }
+        val caption = TextView(this).apply {
+            text = title
+            textSize = 12f
+            gravity = Gravity.CENTER
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isFocusable = true
+            tag = NavParts(icon, pill, caption)
+            addView(pill, LinearLayout.LayoutParams(64.dp, 32.dp))
+            addView(caption, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 2.dp })
+            setOnClickListener { selectTab(tab) }
+        }
     }
 
-    private fun tabButton(title: String, action: () -> Unit): TextView = TextView(this).apply {
-        text = title
-        textSize = 15f
-        isFocusable = true
-        gravity = Gravity.CENTER
-        minWidth = 96.dp
-        setPadding(18.dp, 9.dp, 18.dp, 9.dp)
-        setOnClickListener { action() }
-    }
-
-    private fun styleTab(tab: TextView, selected: Boolean) {
-        tab.setTextColor(if (selected) NightTheme.TEXT else NightTheme.TEXT_DIM)
-        tab.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-        tab.background = if (selected) {
-            NightTheme.rounded(20.dp.toFloat(), NightTheme.SURFACE_HI, 1.dp, NightTheme.ACCENT)
+    private fun styleNavItem(item: LinearLayout, selected: Boolean) {
+        val parts = item.tag as NavParts
+        val color = if (selected) NightTheme.TEXT else NightTheme.TEXT_DIM
+        parts.icon.setColorFilter(color)
+        parts.caption.setTextColor(color)
+        parts.caption.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        parts.pill.background = if (selected) {
+            NightTheme.rounded(16.dp.toFloat(), NightTheme.SURFACE_HI, 1.dp, NightTheme.ACCENT)
         } else {
             ColorDrawable(Color.TRANSPARENT)
         }
+        val scale = if (selected) 1.06f else 1f
+        parts.pill.animate().scaleX(scale).scaleY(scale).setDuration(160).start()
+    }
+
+    private fun selectTab(tab: Int) {
+        currentTab = tab
+        pages.forEachIndexed { index, page ->
+            if (index == tab) {
+                if (page.visibility != View.VISIBLE) {
+                    page.alpha = 0f
+                    page.visibility = View.VISIBLE
+                    page.animate().alpha(1f).setDuration(160).start()
+                }
+            } else {
+                page.animate().cancel()
+                page.visibility = View.GONE
+                page.alpha = 1f
+            }
+        }
+        navItems.forEachIndexed { index, item -> styleNavItem(item, index == tab) }
+        if (tab == TAB_SEARCH) refreshSearch()
     }
 
     // ----- Games tab -----------------------------------------------------------------------------
@@ -283,23 +322,27 @@ class MainActivity : Activity() {
             addView(grantButton)
         }
 
-        val header = LinearLayout(this).apply {
+        val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(label("Games", sizeSp = 24f, bold = true))
-                addView(scanStatus)
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(actionButton("Choose folder", primary = true) { openFolderPicker() })
+            addView(
+                actionButton("Choose folder", primary = true) { openFolderPicker() },
+                LinearLayout.LayoutParams(-2, -2).apply { marginEnd = 8.dp },
+            )
             addView(actionButton("↻  Refresh") { onScanRequested() })
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("Games", sizeSp = 28f, bold = true))
+            addView(nativeStatus)
+            addView(scanStatus)
+            addView(actions, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 6.dp })
         }
 
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16.dp, 10.dp, 16.dp, 6.dp)
+            setPadding(16.dp, 14.dp, 16.dp, 6.dp)
             addView(header, LinearLayout.LayoutParams(-1, -2))
-            addView(storageBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6.dp })
+            addView(storageBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8.dp })
             addView(FrameLayout(context).apply {
                 addView(gameGrid, FrameLayout.LayoutParams(-1, -1))
                 addView(emptyState, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
@@ -308,7 +351,113 @@ class MainActivity : Activity() {
         }
     }
 
-    // ----- Settings tab --------------------------------------------------------------------------
+    // ----- Search tab ----------------------------------------------------------------------------
+
+    private fun buildSearchPage(): View {
+        searchInput = EditText(this).apply {
+            hint = "Search Games"
+            setHintTextColor(NightTheme.TEXT_DIM)
+            setTextColor(NightTheme.TEXT)
+            textSize = 16f
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setPadding(22.dp, 0, 22.dp, 0)
+            background = NightTheme.rounded(28.dp.toFloat(), NightTheme.SURFACE, 1.dp, NightTheme.STROKE)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    refreshSearch()
+                }
+            })
+        }
+
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        GameFilter.entries.forEach { filter ->
+            val chip = TextView(this).apply {
+                text = filter.label
+                textSize = 14f
+                gravity = Gravity.CENTER
+                isFocusable = true
+                tag = filter
+                setPadding(18.dp, 10.dp, 18.dp, 10.dp)
+                setOnClickListener {
+                    searchFilter = filter
+                    styleChips()
+                    refreshSearch()
+                }
+            }
+            filterChips += chip
+            chips.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = 8.dp })
+        }
+        styleChips()
+
+        val resultGrid = GridView(this).apply {
+            adapter = searchGrid
+            numColumns = GridView.AUTO_FIT
+            columnWidth = (COVER_DP + 16).dp
+            stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            verticalSpacing = 12.dp
+            horizontalSpacing = 12.dp
+            clipToPadding = false
+            setPadding(0, 4.dp, 0, 12.dp)
+            selector = ColorDrawable(Color.TRANSPARENT)
+        }
+        searchEmpty = label("Search and filter games", sizeSp = 18f, secondary = true).apply {
+            gravity = Gravity.CENTER
+        }
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16.dp, 14.dp, 16.dp, 6.dp)
+            addView(searchInput, LinearLayout.LayoutParams(-1, 56.dp))
+            addView(HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(chips)
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 10.dp })
+            addView(FrameLayout(context).apply {
+                addView(resultGrid, FrameLayout.LayoutParams(-1, -1))
+                addView(searchEmpty, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+            }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 10.dp })
+        }
+    }
+
+    private fun styleChips() {
+        filterChips.forEach { chip ->
+            val selected = chip.tag == searchFilter
+            chip.setTextColor(if (selected) NightTheme.TEXT else NightTheme.TEXT_DIM)
+            chip.background = NightTheme.rounded(
+                20.dp.toFloat(),
+                if (selected) NightTheme.SURFACE_HI else NightTheme.SURFACE,
+                1.dp,
+                if (selected) NightTheme.ACCENT else NightTheme.STROKE,
+            )
+        }
+    }
+
+    /** Shows results only once there is a query or a filter, like Eden; the Games tab lists everything. */
+    private fun refreshSearch() {
+        if (!::searchEmpty.isInitialized || !::searchInput.isInitialized) return
+        val query = searchInput.text?.toString().orEmpty()
+        val idle = query.isBlank() && searchFilter == GameFilter.ALL
+        val results = if (idle) {
+            emptyList()
+        } else {
+            GameSearch.filter(
+                games = allGames,
+                query = query,
+                filter = searchFilter,
+                lastPlayed = { settings.lastPlayed(it.path) },
+                added = { it.folder.lastModified() },
+            )
+        }
+        searchGrid.games = results
+        searchEmpty.text = if (idle) "Search and filter games" else "No games match"
+        searchEmpty.visibility = if (results.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    // ----- Settings tab (list of sections; each opens its own screen) ----------------------------
 
     private fun buildSettingsPage(): View {
         activeGpuLabel = label(selectedDriverLabel(), sizeSp = 12f, bold = true)
@@ -330,8 +479,12 @@ class MainActivity : Activity() {
 
         val videoPage = sectionColumn(
             panel("VIDEO", "Output resolution and internal render scale.",
-                label("Output resolution", bold = true), resolutionGroup,
-                label("Render scale", bold = true), renderScaleGroup,
+                choiceRow("Output resolution", Resolution.entries.map { it.label },
+                    { Resolution.entries.indexOf(settings.resolution) }) { settings.resolution = Resolution.entries[it] },
+                choiceRow("Resolution scale", RenderScale.entries.map { it.label },
+                    { RenderScale.entries.indexOf(settings.renderScale) }) { settings.renderScale = RenderScale.entries[it] },
+                label("The scale resizes the game's internal render targets. 2X is very demanding and the " +
+                    "emulator core does not go above it.", sizeSp = 12f, secondary = true),
             ),
         )
 
@@ -379,62 +532,134 @@ class MainActivity : Activity() {
         )
 
         val sections = listOf(
-            "General" to generalPage,
-            "Video" to videoPage,
-            "GPU Driver" to gpuPage,
-            "Controls & HUD" to controlsPage,
+            Triple("General", "Games folder, performance and diagnostics", generalPage),
+            Triple("Video", "Output resolution and render scale", videoPage),
+            Triple("GPU driver", "Choose or import a Vulkan (Turnip) driver", gpuPage),
+            Triple("Controls & HUD", "On-screen controls and the performance overlay", controlsPage),
         )
-        val nav = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val content = FrameLayout(this)
-        sections.forEach { (_, page) -> content.addView(page, FrameLayout.LayoutParams(-1, -2)) }
-        val navButtons = sections.map { (name, _) -> navButton(name) }
-        fun selectSection(index: Int) {
-            sections.forEachIndexed { position, (_, page) ->
-                page.visibility = if (position == index) View.VISIBLE else View.GONE
-            }
-            navButtons.forEachIndexed { position, button -> styleNav(button, position == index) }
-        }
-        navButtons.forEachIndexed { index, button ->
-            nav.addView(button, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 6.dp })
-            button.setOnClickListener { selectSection(index) }
-        }
-        nav.addView(Space(this), LinearLayout.LayoutParams(1.dp, 0, 1f))
-        selectSection(0)
 
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(16.dp, 10.dp, 16.dp, 6.dp)
+        val menu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16.dp, 12.dp, 16.dp, 12.dp)
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.fox_logo)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "NightlyFox"
+            }, LinearLayout.LayoutParams(-1, 120.dp))
+            addView(label("Settings", sizeSp = 28f, bold = true))
+            sections.forEach { (title, subtitle, page) ->
+                addView(
+                    settingsRow(title, subtitle) { openSettingsSection(title, page) },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = 10.dp },
+                )
+            }
+        }
+        settingsMenu = ScrollView(this).apply { addView(menu) }
+
+        settingsDetailTitle = label("", sizeSp = 22f, bold = true)
+        settingsDetailBody = FrameLayout(this)
+        val back = TextView(this).apply {
+            text = "←"
+            textSize = 26f
+            gravity = Gravity.CENTER
+            isFocusable = true
+            setTextColor(NightTheme.TEXT)
+            contentDescription = "Back"
+            setOnClickListener { closeSettingsDetail() }
+        }
+        settingsDetail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(16.dp, 8.dp, 16.dp, 6.dp)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(back, LinearLayout.LayoutParams(48.dp, 48.dp))
+                addView(settingsDetailTitle)
+            })
             addView(ScrollView(context).apply {
-                isFillViewport = true
-                addView(nav)
-            }, LinearLayout.LayoutParams(200.dp, -1).apply { marginEnd = 14.dp })
-            addView(ScrollView(context).apply { addView(content) }, LinearLayout.LayoutParams(0, -1, 1f))
+                addView(settingsDetailBody, FrameLayout.LayoutParams(-1, -2))
+            }, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+
+        return FrameLayout(this).apply {
+            addView(settingsMenu, FrameLayout.LayoutParams(-1, -1))
+            addView(settingsDetail, FrameLayout.LayoutParams(-1, -1))
+        }
+    }
+
+    private fun openSettingsSection(title: String, page: View) {
+        settingsDetailTitle.text = title
+        settingsDetailBody.removeAllViews()
+        (page.parent as? ViewGroup)?.removeView(page)
+        settingsDetailBody.addView(page, FrameLayout.LayoutParams(-1, -2))
+        settingsMenu.visibility = View.GONE
+        settingsDetail.alpha = 0f
+        settingsDetail.visibility = View.VISIBLE
+        settingsDetail.animate().alpha(1f).setDuration(160).start()
+    }
+
+    /** Returns true when a section screen was open and is now closed. */
+    private fun closeSettingsDetail(): Boolean {
+        if (!::settingsDetail.isInitialized || settingsDetail.visibility != View.VISIBLE) return false
+        settingsDetail.visibility = View.GONE
+        settingsMenu.visibility = View.VISIBLE
+        return true
+    }
+
+    @Deprecated("Platform Activity back handling; this launcher has no AndroidX dependency.")
+    override fun onBackPressed() {
+        when {
+            closeSettingsDetail() -> Unit
+            currentTab != TAB_GAMES -> selectTab(TAB_GAMES)
+            else -> super.onBackPressed()
+        }
+    }
+
+    private fun settingsRow(title: String, subtitle: String, onClick: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isFocusable = true
+            isClickable = true
+            setPadding(18.dp, 14.dp, 18.dp, 14.dp)
+            background = NightTheme.focusRing(16.dp.toFloat(), NightTheme.SURFACE, 2.dp, 1.dp)
+            addView(label(title, sizeSp = 17f, bold = true))
+            addView(label(subtitle, sizeSp = 12f, secondary = true))
+            setOnClickListener { onClick() }
+        }
+
+    /** Eden-style option row: title with the current value underneath; tapping opens a single-choice dialog. */
+    private fun choiceRow(
+        title: String,
+        entries: List<String>,
+        selected: () -> Int,
+        onChosen: (Int) -> Unit,
+    ): LinearLayout {
+        val value = label(entries.getOrElse(selected()) { "" }, sizeSp = 12f, secondary = true)
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isFocusable = true
+            isClickable = true
+            setPadding(4.dp, 8.dp, 4.dp, 8.dp)
+            addView(label(title, sizeSp = 16f))
+            addView(value)
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(title)
+                    .setSingleChoiceItems(entries.toTypedArray(), selected()) { dialog, which ->
+                        onChosen(which)
+                        value.text = entries[which]
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
         }
     }
 
     private fun sectionColumn(vararg panels: View): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         panels.forEach { addView(it) }
-    }
-
-    private fun navButton(title: String): Button = Button(this).apply {
-        text = title
-        textSize = 14f
-        isAllCaps = false
-        gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        minHeight = 46.dp
-        minimumHeight = 46.dp
-        setPadding(16.dp, 0, 12.dp, 0)
-        styleNav(this, false)
-    }
-
-    private fun styleNav(button: Button, selected: Boolean) {
-        button.setTextColor(if (selected) NightTheme.TEXT else NightTheme.TEXT_DIM)
-        button.background = if (selected) {
-            NightTheme.rounded(12.dp.toFloat(), NightTheme.SURFACE_HI, 1.dp, NightTheme.ACCENT)
-        } else {
-            NightTheme.rounded(12.dp.toFloat(), NightTheme.SURFACE, 1.dp, NightTheme.STROKE)
-        }
     }
 
     private fun selectedDriverLabel(): String =
@@ -465,42 +690,6 @@ class MainActivity : Activity() {
             )
             setOnClickListener { action() }
         }
-
-    private fun buildResolutionGroup(): RadioGroup {
-        val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        Resolution.entries.forEach { resolution ->
-            group.addView(
-                RadioButton(this).apply {
-                    id = View.generateViewId()
-                    text = resolution.label
-                    tag = resolution
-                    isChecked = resolution == settings.resolution
-                },
-            )
-        }
-        group.setOnCheckedChangeListener { _, checkedId ->
-            (group.findViewById<View>(checkedId)?.tag as? Resolution)?.let { settings.resolution = it }
-        }
-        return group
-    }
-
-    private fun buildRenderScaleGroup(): RadioGroup {
-        val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        RenderScale.entries.forEach { scale ->
-            group.addView(
-                RadioButton(this).apply {
-                    id = View.generateViewId()
-                    text = scale.label
-                    tag = scale
-                    isChecked = scale == settings.renderScale
-                },
-            )
-        }
-        group.setOnCheckedChangeListener { _, checkedId ->
-            (group.findViewById<View>(checkedId)?.tag as? RenderScale)?.let { settings.renderScale = it }
-        }
-        return group
-    }
 
     private fun toggle(text: String, checked: Boolean, onChange: (Boolean) -> Unit) = CheckBox(this).apply {
         this.text = text
@@ -624,7 +813,10 @@ class MainActivity : Activity() {
     }
 
     private fun renderScan(result: ScanResult) {
-        grid.games = (result as? ScanResult.Found)?.games.orEmpty()
+        val found = (result as? ScanResult.Found)?.games.orEmpty()
+        grid.games = found
+        allGames = found
+        refreshSearch()
         when (result) {
             is ScanResult.Failure -> scanStatus.text = "Scan failed: ${result.message}"
             is ScanResult.Found -> {
@@ -653,6 +845,7 @@ class MainActivity : Activity() {
     }
 
     private fun launch(game: GameEntry) {
+        settings.markPlayed(game.path)
         val options = LaunchOptions.resolve(
             globalResolution = settings.resolution,
             globalHud = settings.hudEnabled,
@@ -709,6 +902,9 @@ class MainActivity : Activity() {
     private companion object {
         const val REQUEST_PICK_GAMES_FOLDER = 1
         const val REQUEST_EXPORT_LOGS = 4
+        const val TAB_GAMES = 0
+        const val TAB_SEARCH = 1
+        const val TAB_SETTINGS = 2
         const val COVER_DP = 150
     }
 }

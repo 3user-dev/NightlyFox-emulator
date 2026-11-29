@@ -29,9 +29,11 @@ enum class RenderScale(
     val factor: String,
     val storageValue: String,
 ) {
-    NATIVE(label = "Native", factor = "1.0", storageValue = "1.0"),
-    THREE_QUARTER(label = "75%", factor = "0.75", storageValue = "0.75"),
-    HALF(label = "50%", factor = "0.5", storageValue = "0.5");
+    HALF(label = "0.5X", factor = "0.5", storageValue = "0.5"),
+    THREE_QUARTER(label = "0.75X", factor = "0.75", storageValue = "0.75"),
+    NATIVE(label = "1X (native)", factor = "1.0", storageValue = "1.0"),
+    ONE_AND_HALF(label = "1.5X", factor = "1.5", storageValue = "1.5"),
+    DOUBLE(label = "2X (slow)", factor = "2.0", storageValue = "2.0");
 
     companion object {
         fun fromStorage(value: String?): RenderScale =
