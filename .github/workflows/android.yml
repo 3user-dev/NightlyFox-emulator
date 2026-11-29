@@ -1,10 +1,10 @@
 name: NightlyFox APK
 
 # Every push to main builds an APK exclusively as an Actions artifact.
-# No GitHub Releases are created. Signing uses the repository's KYTY_* secrets.
+# No GitHub Releases are created. Signing uses the repository's NIGHTLYFOX_* secrets.
 on:
   push:
-    branches: [ main ]
+    branches: [ main, android-boot-wip ]
     paths-ignore: [ 'docs/**', '**.md' ]
   workflow_dispatch:
 
@@ -107,11 +107,11 @@ jobs:
 
       - name: Signing key
         env:
-          KEYSTORE_B64: ${{ secrets.KYTY_KEYSTORE_B64 }}
+          KEYSTORE_B64: ${{ secrets.NIGHTLYFOX_KEYSTORE_B64 }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "KYTY_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "NIGHTLYFOX_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           fi
 
       - name: Preserve fallback signing identity
@@ -122,7 +122,7 @@ jobs:
           key: nightlyfox-signing-v1
 
       - name: Select the cached fallback signing key explicitly
-        if: env.KYTY_KEYSTORE_FILE == ''
+        if: env.NIGHTLYFOX_KEYSTORE_FILE == ''
         run: |
           fallback="$HOME/.android/debug.keystore"
           if [ ! -f "$fallback" ]; then
@@ -134,24 +134,24 @@ jobs:
             keytool -genkeypair -keystore "$fallback" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
           keytool -list -keystore "$fallback" -storepass android -alias androiddebugkey
-          echo "KYTY_KEYSTORE_FILE=$fallback" >> "$GITHUB_ENV"
-          echo "KYTY_USE_FALLBACK_SIGNING=1" >> "$GITHUB_ENV"
+          echo "NIGHTLYFOX_KEYSTORE_FILE=$fallback" >> "$GITHUB_ENV"
+          echo "NIGHTLYFOX_USE_FALLBACK_SIGNING=1" >> "$GITHUB_ENV"
 
       - name: Unit tests and APK
         working-directory: android
         env:
-          KYTY_KEYSTORE_PASSWORD: ${{ secrets.KYTY_KEYSTORE_PASSWORD }}
-          KYTY_KEY_ALIAS: ${{ secrets.KYTY_KEY_ALIAS }}
-          KYTY_KEY_PASSWORD: ${{ secrets.KYTY_KEY_PASSWORD }}
+          NIGHTLYFOX_KEYSTORE_PASSWORD: ${{ secrets.NIGHTLYFOX_KEYSTORE_PASSWORD }}
+          NIGHTLYFOX_KEY_ALIAS: ${{ secrets.NIGHTLYFOX_KEY_ALIAS }}
+          NIGHTLYFOX_KEY_PASSWORD: ${{ secrets.NIGHTLYFOX_KEY_PASSWORD }}
         run: |
-          if [ "${KYTY_USE_FALLBACK_SIGNING:-0}" = "1" ]; then
-            export KYTY_KEYSTORE_PASSWORD=android KYTY_KEY_ALIAS=androiddebugkey KYTY_KEY_PASSWORD=android
+          if [ "${NIGHTLYFOX_USE_FALLBACK_SIGNING:-0}" = "1" ]; then
+            export NIGHTLYFOX_KEYSTORE_PASSWORD=android NIGHTLYFOX_KEY_ALIAS=androiddebugkey NIGHTLYFOX_KEY_PASSWORD=android
           fi
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           ./gradlew --no-daemon testDebugUnitTest assembleRelease \
-            -PkytyNativeDir="$RUNNER_TEMP/native" \
-            -PkytyVersionCode=${{ steps.version.outputs.code }} \
-            -PkytyVersionName=${{ steps.version.outputs.name }}
+            -PnightlyfoxNativeDir="$RUNNER_TEMP/native" \
+            -PnightlyfoxVersionCode=${{ steps.version.outputs.code }} \
+            -PnightlyfoxVersionName=${{ steps.version.outputs.name }}
           out=app/build/outputs/apk/release
           apk=$(ls $out/*.apk | head -1)
           mv "$apk" "$GITHUB_WORKSPACE/NightlyFox-${{ steps.version.outputs.name }}.apk"

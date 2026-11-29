@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the KytyPS5 FFmpeg subset (same component list as the desktop
+# Builds the NightlyFox FFmpeg subset (same component list as the desktop
 # ext-ffmpeg-core recipe) as static libraries for Android arm64-v8a.
 #
 # Output: <build-dir>/install/{include,lib} which can be passed to CMake as

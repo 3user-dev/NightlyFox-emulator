@@ -3,6 +3,6 @@ build/
 local.properties
 *.iml
 .idea/
-# Native libraries are staged here from the NDK build by syncKytyNativeLibs.
+# Native libraries are staged here from the NDK build by syncNightlyFoxNativeLibs.
 app/src/main/jniLibs/
 .kotlin/

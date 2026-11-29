@@ -17,18 +17,18 @@
 #   --keep           leave the pushed files on the device
 # Environment:
 #   ANDROID_SERIAL   device to use
-#   DEVICE_DIR       scratch dir on the device (default /data/local/tmp/kyty-shadercheck)
+#   DEVICE_DIR       scratch dir on the device (default /data/local/tmp/nightlyfox-shadercheck)
 #   DEVICE_LOCK      optional lock command serializing device use, called as
 #                    "$DEVICE_LOCK acquire|release $DEVICE_LOCK_NAME"
-#   APP_ID           application id (default com.kytyps5.android)
+#   APP_ID           application id (default com.nightlyfox.ps5)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BUILD="$ROOT/_Build/android"
 PULL=1
 KEEP=0
-APP_ID="${APP_ID:-com.kytyps5.android}"
-DEVICE_DIR="${DEVICE_DIR:-/data/local/tmp/kyty-shadercheck}"
+APP_ID="${APP_ID:-com.nightlyfox.ps5}"
+DEVICE_DIR="${DEVICE_DIR:-/data/local/tmp/nightlyfox-shadercheck}"
 NDK="${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/28.2.13676358}"
 
 usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
