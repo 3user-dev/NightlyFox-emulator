@@ -133,7 +133,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.kytyps5.plus"
+        applicationId = "com.nightlyfox.ps5"
         minSdk = 31
         targetSdk = 35
         // CI passes -PkytyVersionCode=<run number> -PkytyVersionName=<release version> so every

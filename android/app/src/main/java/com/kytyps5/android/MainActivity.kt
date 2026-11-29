@@ -4,9 +4,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.graphics.Typeface
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -14,19 +14,21 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.text.TextUtils
 import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.GridView
 import android.widget.FrameLayout
-import android.widget.ScrollView
+import android.widget.GridView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.Space
 import android.widget.TextView
 import com.kytyps5.android.hud.HudMode
 import com.kytyps5.android.input.OverlayProfileStore
@@ -38,7 +40,10 @@ import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/** Game picker: checks all-files access, picks and scans the games folder, launches [GameActivity]. */
+/**
+ * NightlyFox home screen with two tabs: Games (library tiles) and Settings.
+ * Checks all-files access, picks and scans the games folder and launches [GameActivity].
+ */
 class MainActivity : Activity() {
 
     private lateinit var settings: LauncherSettings
@@ -51,6 +56,7 @@ class MainActivity : Activity() {
     private lateinit var nativeStatus: TextView
     private lateinit var storageStatus: TextView
     private lateinit var grantButton: Button
+    private lateinit var storageBanner: LinearLayout
     private lateinit var folderPath: TextView
     private lateinit var resolutionGroup: RadioGroup
     private lateinit var renderScaleGroup: RadioGroup
@@ -59,6 +65,10 @@ class MainActivity : Activity() {
     private lateinit var covers: CoverLoader
     private lateinit var grid: GameGridAdapter
     private lateinit var gameSettings: GameSettingsDialog
+    private lateinit var gamesPage: View
+    private lateinit var settingsPage: View
+    private lateinit var tabGames: TextView
+    private lateinit var tabSettings: TextView
     private var activeGpuLabel: TextView? = null
 
     private val Int.dp: Int get() = (this * resources.displayMetrics.density).toInt()
@@ -95,10 +105,11 @@ class MainActivity : Activity() {
         settings.storageAccessPromptShown = true
         if (Environment.isExternalStorageManager()) return
         storageDialog = AlertDialog.Builder(this)
-            .setTitle("Acesso aos arquivos")
-            .setMessage("Permita o acesso a todos os arquivos para localizar e abrir seus jogos. Na próxima tela, ative a permissão para KytyPS5 Plus.")
-            .setPositiveButton("Permitir") { _, _ -> openAllFilesAccessSettings() }
-            .setNegativeButton("Agora não", null)
+            .setTitle("File access")
+            .setMessage("Allow access to all files so NightlyFox can find and open your games. " +
+                "On the next screen, enable the permission for NightlyFox.")
+            .setPositiveButton("Allow") { _, _ -> openAllFilesAccessSettings() }
+            .setNegativeButton("Not now", null)
             .create().also { it.show() }
     }
 
@@ -134,247 +145,77 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // UI
+    // ---------------------------------------------------------------------------------------------
 
-    /** Native Android recreation of the approved landscape HTML prototype. */
     private fun buildUi(): View {
-        window.statusBarColor = Color.rgb(10, 21, 37)
-        window.navigationBarColor = Color.rgb(10, 21, 37)
-        nativeStatus = label(if (NativeLibrary.isInstalled(this)) "● Core ativo" else
-            "Core ausente: " + NativeLibrary.FILE_NAME, sizeSp = 12f)
-        storageStatus = label("", sizeSp = 12f)
-        grantButton = dashboardButton("Permitir acesso aos arquivos", true) { openAllFilesAccessSettings() }
-        folderPath = label(settings.gamesRoot, sizeSp = 11f, secondary = true).apply {
+        window.statusBarColor = NightTheme.TOP_BAR
+        window.navigationBarColor = NightTheme.BG
+
+        nativeStatus = label(
+            if (NativeLibrary.isInstalled(this)) "● Core ready" else "Core missing: " + NativeLibrary.FILE_NAME,
+            sizeSp = 11f, secondary = true,
+        )
+        storageStatus = label("", sizeSp = 11f, secondary = true)
+        grantButton = actionButton("Allow file access", primary = true) { openAllFilesAccessSettings() }
+        folderPath = label(settings.gamesRoot, sizeSp = 12f, secondary = true).apply {
             maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            ellipsize = TextUtils.TruncateAt.MIDDLE
         }
         resolutionGroup = buildResolutionGroup()
         renderScaleGroup = buildRenderScaleGroup()
-        message = label("", sizeSp = 11f, secondary = true)
-        scanStatus = label("Verificando jogos...", sizeSp = 11f, secondary = true)
+        message = label("", sizeSp = 11f, secondary = true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(16.dp, 3.dp, 16.dp, 3.dp)
+            setBackgroundColor(NightTheme.TOP_BAR)
+        }
+        scanStatus = label("Looking for games…", sizeSp = 11f, secondary = true).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+        gamesPage = buildGamesPage()
+        settingsPage = buildSettingsPage().apply { visibility = View.GONE }
+
+        tabGames = tabButton("Games") { selectTab(games = true) }
+        tabSettings = tabButton("Settings") { selectTab(games = false) }
+        selectTab(games = true)
 
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(14.dp, 5.dp, 14.dp, 5.dp)
-            setBackgroundColor(Color.rgb(12, 25, 44))
-            addView(label("✦", sizeSp = 25f, bold = true).apply {
-                setTextColor(Color.rgb(64, 188, 255))
-            })
+            setPadding(16.dp, 6.dp, 16.dp, 6.dp)
+            setBackgroundColor(NightTheme.TOP_BAR)
             addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(8.dp, 0, 0, 0)
-                addView(label("KytyPS5 Plus", sizeSp = 17f, bold = true).apply {
-                    setTextColor(Color.WHITE)
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.fox_logo)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = "NightlyFox"
+                }, LinearLayout.LayoutParams(34.dp, 34.dp))
+                addView(label("NightlyFox", sizeSp = 18f, bold = true).apply {
+                    setPadding(10.dp, 0, 0, 0)
                 })
-                addView(label("DAEDALUS EMULATOR", sizeSp = 9f, bold = true, secondary = true))
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(nativeStatus)
-        }
-
-        val leftNav = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(12, 25, 44))
-            setPadding(7.dp, 16.dp, 7.dp, 10.dp)
-        }
-        val libraryNav = dashboardButton("▦  Biblioteca") {}
-        val settingsNav = dashboardButton("⚙  Configurações") {}
-        leftNav.addView(libraryNav)
-        leftNav.addView(settingsNav)
-        leftNav.addView(android.widget.Space(this@MainActivity), LinearLayout.LayoutParams(1.dp, 0, 1f))
-        leftNav.addView(label("KytyPS5 Plus • ARM64", sizeSp = 9f, secondary = true))
-
-        val gameGrid = GridView(this).apply {
-            adapter = grid
-            numColumns = 1
-            stretchMode = GridView.STRETCH_COLUMN_WIDTH
-            verticalSpacing = 9.dp
-            horizontalSpacing = 0
-            selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
-        }
-        val emptyState = label("Nenhum jogo encontrado. Escolha a pasta do jogo.",
-            secondary = true).apply {
-            gravity = Gravity.CENTER
-        }
-        val libraryLeft = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(label("Meus jogos", sizeSp = 14f, bold = true))
-            addView(FrameLayout(context).apply {
-                addView(gameGrid, FrameLayout.LayoutParams(-1, -1))
-                addView(emptyState, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
-                gameGrid.emptyView = emptyState
-            }, LinearLayout.LayoutParams(-1, 0, 1f))
-        }
-
-        activeGpuLabel = label(selectedDriverLabel(), sizeSp = 12f, bold = true)
-        val driverCard = dashboardPanel("DRIVER VULKAN PADRÃO",
-            "Driver selecionado para novos jogos. Alterações individuais têm prioridade.",
-            activeGpuLabel!!)
-        driverCard.setOnClickListener { settingsNav.performClick() }
-        val moreActions = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            addView(dashboardButton("Exportar logs ZIP") { openLogExport() })
-            addView(folderPath)
-            addView(storageStatus)
-            addView(grantButton)
-        }
-        val more = dashboardButton("Mais opções da biblioteca  ▾") {}
-        more.setOnClickListener {
-            val show = moreActions.visibility != View.VISIBLE
-            moreActions.visibility = if (show) View.VISIBLE else View.GONE
-            more.text = if (show) "Ocultar opções  ▴" else "Mais opções da biblioteca  ▾"
-        }
-        val rightSide = ScrollView(this).apply {
-            isFillViewport = false
+            addView(tabGames, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = 8.dp })
+            addView(tabSettings)
             addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(dashboardButton("Escolher pasta do jogo", true) { openFolderPicker() })
-                addView(driverCard)
-                addView(dashboardButton("↻   Atualizar biblioteca") { onScanRequested() })
-                addView(more)
-                addView(moreActions)
-                addView(scanStatus)
-                addView(message)
-            })
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                addView(nativeStatus)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        val libraryRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(libraryLeft, LinearLayout.LayoutParams(0, -1, 1.75f).apply { marginEnd = 12.dp })
-            addView(rightSide, LinearLayout.LayoutParams(0, -1, 1f))
-        }
-        val libraryPage = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(12.dp, 10.dp, 12.dp, 8.dp)
-            addView(label("KYTYPS5 PLUS", sizeSp = 10f, bold = true).apply {
-                setTextColor(Color.rgb(85, 208, 255))
-            })
-            addView(label("Sua biblioteca.", sizeSp = 24f, bold = true))
-            addView(label("Seus jogos PS5 em um só lugar, prontos para iniciar.",
-                sizeSp = 11f, secondary = true))
-            addView(libraryRow, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8.dp })
-        }
-
-        val generalPage = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(dashboardPanel("BIBLIOTECA E ARMAZENAMENTO", "Pasta dos jogos e permissões de acesso.",
-                label("Pasta atual:", bold = true),
-                label(settings.gamesRoot, sizeSp = 12f, secondary = true),
-                dashboardButton("Escolher pasta") { openFolderPicker() },
-                dashboardButton("Exportar diagnósticos") { openLogExport() },
-            ))
-            addView(dashboardPanel("DESEMPENHO", "Ajustes rápidos do sistema.",
-                toggle(GameSettingsDialog.GPU_TURBO_LABEL, settings.gpuTurbo) { settings.gpuTurbo = it },
-            ))
-        }
-
-        val videoPage = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(dashboardPanel("VÍDEO", "Resolução de saída e escala de renderização.",
-                label("Resolução de saída", bold = true), resolutionGroup,
-                label("Escala interna", bold = true), renderScaleGroup,
-            ))
-        }
-
-        val gpuPanel = drivers.build(onChanged = { activeGpuLabel?.text = selectedDriverLabel() })
-        val gpuPage = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(dashboardPanel("TURNIP / VULKAN", "Escolha o driver global ou importe um Turnip ZIP.",
-                label("Mainline Turnip V32 é o driver padrão para Adreno 8xx.",
-                    sizeSp = 12f, secondary = true),
-                gpuPanel,
-            ))
-            addView(dashboardPanel("POR JOGO", "Toque na engrenagem da capa para escolher um driver só para aquele título."))
-        }
-
-        val modeGroup = RadioGroup(this).apply {
-            orientation = RadioGroup.VERTICAL
-            HudMode.entries.forEach { hudMode ->
-                addView(RadioButton(context).apply {
-                    id = View.generateViewId()
-                    text = when (hudMode) {
-                        HudMode.FULL -> "Completa  ·  FPS, frame time, GPU, CPU, RAM, swap, bateria"
-                        HudMode.COMPACT -> "Compacta  ·  FPS, GPU, CPU, RAM"
-                        HudMode.MINIMAL -> "Mínima  ·  apenas FPS"
-                    }
-                    tag = hudMode
-                    textSize = 12f
-                    setTextColor(Color.WHITE)
-                    isChecked = hudMode == settings.hudMode
-                })
-            }
-            setOnCheckedChangeListener { _, id ->
-                (findViewById<View>(id)?.tag as? HudMode)?.let { settings.hudMode = it }
-            }
-        }
-        val controlsPage = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(dashboardPanel("HUD DE DESEMPENHO", "Painel azul translúcido, com três níveis de detalhes.",
-                toggle("Exibir HUD no jogo", settings.hudEnabled) { settings.hudEnabled = it },
-                modeGroup,
-            ))
-            addView(dashboardPanel("CONTROLES", "Controles virtuais e configurações durante o jogo.",
-                toggle("Controles na tela", settings.touchControlsEnabled) { settings.touchControlsEnabled = it },
-                label("O menu ⋯ durante o jogo permite alterar a HUD e sair com segurança.",
-                    sizeSp = 12f, secondary = true),
-            ))
-        }
-
-        val settingsSections = listOf(generalPage, videoPage, gpuPage, controlsPage)
-        val settingsTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val settingsPage = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(12.dp, 7.dp, 12.dp, 7.dp)
-            addView(label("AJUSTES DO EMULADOR", sizeSp = 10f, bold = true).apply {
-                setTextColor(Color.rgb(85, 208, 255))
-            })
-            addView(label("Configurações.", sizeSp = 23f, bold = true))
-            addView(label("Organização por categoria, sem menus sobrecarregados.",
-                sizeSp = 11f, secondary = true))
-            addView(settingsTabs)
-            addView(ScrollView(context).apply {
-                addView(FrameLayout(context).apply {
-                    settingsSections.forEach { section ->
-                        addView(section, FrameLayout.LayoutParams(-1, -2))
-                    }
-                })
-            }, LinearLayout.LayoutParams(-1, 0, 1f))
-            visibility = View.GONE
-        }
-        val tabNames = listOf("Geral", "Vídeo", "GPU / Turnip", "Controles")
-        val tabButtons = tabNames.mapIndexed { index, name ->
-            dashboardButton(name) {}
-        }
-        fun selectSettings(index: Int) {
-            settingsSections.forEachIndexed { position, section ->
-                section.visibility = if (index == position) View.VISIBLE else View.GONE
-            }
-            tabButtons.forEachIndexed { position, button ->
-                decorateButton(button, index == position)
-            }
-        }
-        tabButtons.forEachIndexed { idx, button ->
-            settingsTabs.addView(button, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 5.dp })
-            button.setOnClickListener { selectSettings(idx) }
-        }
-        selectSettings(0)
 
         val pages = FrameLayout(this).apply {
-            addView(libraryPage, FrameLayout.LayoutParams(-1, -1))
+            addView(gamesPage, FrameLayout.LayoutParams(-1, -1))
             addView(settingsPage, FrameLayout.LayoutParams(-1, -1))
         }
-        fun selectMain(library: Boolean) {
-            libraryPage.visibility = if (library) View.VISIBLE else View.GONE
-            settingsPage.visibility = if (library) View.GONE else View.VISIBLE
-            decorateButton(libraryNav, library)
-            decorateButton(settingsNav, !library)
-        }
-        libraryNav.setOnClickListener { selectMain(true) }
-        settingsNav.setOnClickListener { selectMain(false); selectSettings(2) }
-        selectMain(true)
 
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(9, 18, 33))
+            setBackgroundColor(NightTheme.BG)
             // Android 15 enforces edge-to-edge; reserve system bars/cutouts explicitly.
             setOnApplyWindowInsetsListener { view, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -382,52 +223,246 @@ class MainActivity : Activity() {
                 insets
             }
             addView(topBar, LinearLayout.LayoutParams(-1, -2))
+            addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(message, LinearLayout.LayoutParams(-1, -2))
+        }
+    }
+
+    private fun selectTab(games: Boolean) {
+        gamesPage.visibility = if (games) View.VISIBLE else View.GONE
+        settingsPage.visibility = if (games) View.GONE else View.VISIBLE
+        styleTab(tabGames, games)
+        styleTab(tabSettings, !games)
+    }
+
+    private fun tabButton(title: String, action: () -> Unit): TextView = TextView(this).apply {
+        text = title
+        textSize = 15f
+        isFocusable = true
+        gravity = Gravity.CENTER
+        minWidth = 96.dp
+        setPadding(18.dp, 9.dp, 18.dp, 9.dp)
+        setOnClickListener { action() }
+    }
+
+    private fun styleTab(tab: TextView, selected: Boolean) {
+        tab.setTextColor(if (selected) NightTheme.TEXT else NightTheme.TEXT_DIM)
+        tab.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        tab.background = if (selected) {
+            NightTheme.rounded(20.dp.toFloat(), NightTheme.SURFACE_HI, 1.dp, NightTheme.ACCENT)
+        } else {
+            ColorDrawable(Color.TRANSPARENT)
+        }
+    }
+
+    // ----- Games tab -----------------------------------------------------------------------------
+
+    private fun buildGamesPage(): View {
+        val gameGrid = GridView(this).apply {
+            adapter = grid
+            numColumns = GridView.AUTO_FIT
+            columnWidth = (COVER_DP + 16).dp
+            stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            verticalSpacing = 12.dp
+            horizontalSpacing = 12.dp
+            clipToPadding = false
+            setPadding(0, 4.dp, 0, 12.dp)
+            selector = ColorDrawable(Color.TRANSPARENT)
+        }
+        val emptyState = label(
+            "No games found.\nTap “Choose folder” and select the folder that contains your PS5 games.",
+            secondary = true,
+        ).apply { gravity = Gravity.CENTER }
+
+        storageBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(12.dp, 4.dp, 8.dp, 4.dp)
+            background = NightTheme.rounded(12.dp.toFloat(), NightTheme.SURFACE, 1.dp, NightTheme.STROKE)
+            addView(storageStatus, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(grantButton)
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(ScrollView(context).apply { isFillViewport = true; addView(leftNav) }, LinearLayout.LayoutParams(137.dp, -1))
-                addView(pages, LinearLayout.LayoutParams(0, -1, 1f))
-            }, LinearLayout.LayoutParams(-1, 0, 1f))
+                orientation = LinearLayout.VERTICAL
+                addView(label("Games", sizeSp = 24f, bold = true))
+                addView(scanStatus)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(actionButton("Choose folder", primary = true) { openFolderPicker() })
+            addView(actionButton("↻  Refresh") { onScanRequested() })
+        }
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16.dp, 10.dp, 16.dp, 6.dp)
+            addView(header, LinearLayout.LayoutParams(-1, -2))
+            addView(storageBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6.dp })
+            addView(FrameLayout(context).apply {
+                addView(gameGrid, FrameLayout.LayoutParams(-1, -1))
+                addView(emptyState, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+                gameGrid.emptyView = emptyState
+            }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8.dp })
+        }
+    }
+
+    // ----- Settings tab --------------------------------------------------------------------------
+
+    private fun buildSettingsPage(): View {
+        activeGpuLabel = label(selectedDriverLabel(), sizeSp = 12f, bold = true)
+
+        val generalPage = sectionColumn(
+            panel("LIBRARY & STORAGE", "Where NightlyFox looks for your games.",
+                label("Games folder", bold = true),
+                folderPath,
+                actionButton("Choose folder") { openFolderPicker() },
+                actionButton("Export diagnostics (ZIP)") { openLogExport() },
+            ),
+            panel("PERFORMANCE", "Quick system-wide tweaks.",
+                toggle(GameSettingsDialog.GPU_TURBO_LABEL, settings.gpuTurbo) { settings.gpuTurbo = it },
+            ),
+            panel("ABOUT", "NightlyFox · PS5 emulator for Android (ARM64).",
+                label("Use only game dumps that you own.", sizeSp = 12f, secondary = true),
+            ),
+        )
+
+        val videoPage = sectionColumn(
+            panel("VIDEO", "Output resolution and internal render scale.",
+                label("Output resolution", bold = true), resolutionGroup,
+                label("Render scale", bold = true), renderScaleGroup,
+            ),
+        )
+
+        val gpuPanel = drivers.build(onChanged = { activeGpuLabel?.text = selectedDriverLabel() })
+        val gpuPage = sectionColumn(
+            panel("VULKAN DRIVER", "Choose the global driver or import a Turnip ZIP.",
+                label("Mainline Turnip V32 is the default driver for Adreno 8xx.", sizeSp = 12f, secondary = true),
+                label("Selected:", sizeSp = 12f, secondary = true),
+                activeGpuLabel!!,
+                gpuPanel,
+            ),
+            panel("PER GAME", "Tap the gear on a game tile to pick a driver for that title only."),
+        )
+
+        val modeGroup = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            HudMode.entries.forEach { hudMode ->
+                addView(RadioButton(context).apply {
+                    id = View.generateViewId()
+                    text = when (hudMode) {
+                        HudMode.FULL -> "Full  ·  FPS, frame time, GPU, CPU, RAM, swap, battery"
+                        HudMode.COMPACT -> "Compact  ·  FPS, GPU, CPU, RAM"
+                        HudMode.MINIMAL -> "Minimal  ·  FPS only"
+                    }
+                    tag = hudMode
+                    textSize = 12f
+                    setTextColor(NightTheme.TEXT)
+                    isChecked = hudMode == settings.hudMode
+                })
+            }
+            setOnCheckedChangeListener { _, id ->
+                (findViewById<View>(id)?.tag as? HudMode)?.let { settings.hudMode = it }
+            }
+        }
+        val controlsPage = sectionColumn(
+            panel("PERFORMANCE HUD", "Translucent overlay with three levels of detail.",
+                toggle("Show HUD in game", settings.hudEnabled) { settings.hudEnabled = it },
+                modeGroup,
+            ),
+            panel("CONTROLS", "On-screen controls and in-game menu.",
+                toggle("On-screen controls", settings.touchControlsEnabled) { settings.touchControlsEnabled = it },
+                label("The in-game menu lets you change the HUD and exit safely. Swipe left from the right edge to open it.",
+                    sizeSp = 12f, secondary = true),
+            ),
+        )
+
+        val sections = listOf(
+            "General" to generalPage,
+            "Video" to videoPage,
+            "GPU Driver" to gpuPage,
+            "Controls & HUD" to controlsPage,
+        )
+        val nav = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val content = FrameLayout(this)
+        sections.forEach { (_, page) -> content.addView(page, FrameLayout.LayoutParams(-1, -2)) }
+        val navButtons = sections.map { (name, _) -> navButton(name) }
+        fun selectSection(index: Int) {
+            sections.forEachIndexed { position, (_, page) ->
+                page.visibility = if (position == index) View.VISIBLE else View.GONE
+            }
+            navButtons.forEachIndexed { position, button -> styleNav(button, position == index) }
+        }
+        navButtons.forEachIndexed { index, button ->
+            nav.addView(button, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 6.dp })
+            button.setOnClickListener { selectSection(index) }
+        }
+        nav.addView(Space(this), LinearLayout.LayoutParams(1.dp, 0, 1f))
+        selectSection(0)
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(16.dp, 10.dp, 16.dp, 6.dp)
+            addView(ScrollView(context).apply {
+                isFillViewport = true
+                addView(nav)
+            }, LinearLayout.LayoutParams(200.dp, -1).apply { marginEnd = 14.dp })
+            addView(ScrollView(context).apply { addView(content) }, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+    }
+
+    private fun sectionColumn(vararg panels: View): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        panels.forEach { addView(it) }
+    }
+
+    private fun navButton(title: String): Button = Button(this).apply {
+        text = title
+        textSize = 14f
+        isAllCaps = false
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        minHeight = 46.dp
+        minimumHeight = 46.dp
+        setPadding(16.dp, 0, 12.dp, 0)
+        styleNav(this, false)
+    }
+
+    private fun styleNav(button: Button, selected: Boolean) {
+        button.setTextColor(if (selected) NightTheme.TEXT else NightTheme.TEXT_DIM)
+        button.background = if (selected) {
+            NightTheme.rounded(12.dp.toFloat(), NightTheme.SURFACE_HI, 1.dp, NightTheme.ACCENT)
+        } else {
+            NightTheme.rounded(12.dp.toFloat(), NightTheme.SURFACE, 1.dp, NightTheme.STROKE)
         }
     }
 
     private fun selectedDriverLabel(): String =
-        drivers.store.find(settings.gpuDriverId)?.label ?: "Vulkan do sistema"
+        drivers.store.find(settings.gpuDriverId)?.label ?: "System Vulkan"
 
-    private fun dashboardPanel(title: String, subtitle: String, vararg items: View): LinearLayout =
+    private fun panel(title: String, subtitle: String, vararg items: View): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(13.dp, 10.dp, 13.dp, 12.dp)
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(20, 34, 55))
-                cornerRadius = 14.dp.toFloat()
-                setStroke(1.dp, Color.rgb(41, 67, 95))
-            }
-            addView(label(title, 14f, bold = true).apply {
-                setTextColor(Color.rgb(115, 210, 250))
-            })
+            setPadding(14.dp, 10.dp, 14.dp, 12.dp)
+            background = NightTheme.rounded(16.dp.toFloat(), NightTheme.SURFACE, 1.dp, NightTheme.STROKE)
+            addView(label(title, 13f, bold = true).apply { setTextColor(NightTheme.ACCENT) })
             addView(label(subtitle, 11f, secondary = true))
             items.forEach { addView(it) }
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10.dp }
         }
 
-    private fun decorateButton(button: Button, selected: Boolean) {
-        button.isAllCaps = false
-        button.setTextColor(if (selected) Color.rgb(120, 219, 255) else Color.rgb(194, 211, 232))
-        button.background = GradientDrawable().apply {
-            cornerRadius = 12.dp.toFloat()
-            setColor(if (selected) Color.rgb(24, 67, 106) else Color.rgb(20, 38, 60))
-            setStroke(1.dp, if (selected) Color.rgb(53, 133, 188) else Color.rgb(38, 66, 92))
-        }
-    }
-
-    private fun dashboardButton(title: String, highlight: Boolean = false, action: () -> Unit): Button =
+    private fun actionButton(title: String, primary: Boolean = false, action: () -> Unit): Button =
         Button(this).apply {
             text = title
             textSize = 12f
+            isAllCaps = false
             minHeight = 42.dp
             minimumHeight = 42.dp
-            setPadding(8.dp, 0, 8.dp, 0)
-            decorateButton(this, highlight)
+            setPadding(14.dp, 0, 14.dp, 0)
+            setTextColor(Color.WHITE)
+            background = NightTheme.focusRing(
+                12.dp.toFloat(), if (primary) NightTheme.ACCENT_DEEP else NightTheme.SURFACE_HI, 2.dp, 1.dp,
+            )
             setOnClickListener { action() }
         }
 
@@ -466,6 +501,31 @@ class MainActivity : Activity() {
         }
         return group
     }
+
+    private fun toggle(text: String, checked: Boolean, onChange: (Boolean) -> Unit) = CheckBox(this).apply {
+        this.text = text
+        isChecked = checked
+        setTextColor(NightTheme.TEXT)
+        setPadding(0, 0, 12.dp, 0)
+        setOnCheckedChangeListener { _, value -> onChange(value) }
+    }
+
+    private fun label(
+        text: String,
+        sizeSp: Float = 14f,
+        bold: Boolean = false,
+        secondary: Boolean = false,
+    ): TextView = TextView(this).apply {
+        this.text = text
+        textSize = sizeSp
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+        setTextColor(if (secondary) NightTheme.TEXT_DIM else NightTheme.TEXT)
+        setPadding(0, 4.dp, 0, 4.dp)
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Storage, scanning and launching
+    // ---------------------------------------------------------------------------------------------
 
     private fun onScanRequested() {
         if (!Environment.isExternalStorageManager()) {
@@ -522,7 +582,7 @@ class MainActivity : Activity() {
                         val outcome = try {
                             Diagnostics.export(this, destination)
                         } catch (e: Exception) {
-                            Log.e("KytyDiagnostics", "Log export failed", e)
+                            Log.e("NightlyFoxDiagnostics", "Log export failed", e)
                             "Log export failed: ${e.message ?: e.javaClass.simpleName}"
                         }
                         mainHandler.post { if (!isFinishing) showMessage(outcome) }
@@ -554,7 +614,7 @@ class MainActivity : Activity() {
             val result = try {
                 GameLibrary.scan(File(root))
             } catch (e: Exception) {
-                Log.e("KytyGameScan", "Scan failed for $root", e)
+                Log.e("NightlyFoxGameScan", "Scan failed for $root", e)
                 ScanResult.Failure("Scan error in $root: ${e.message ?: e.javaClass.simpleName}")
             }
             mainHandler.post {
@@ -583,11 +643,10 @@ class MainActivity : Activity() {
                 }
                 val detail = (listOf(summary) + warnings).joinToString("; ")
                 if (result.games.isEmpty()) {
-                    scanStatus.text = "0 games detected in ${settings.gamesRoot}. $detail. " +
-                        "Escolha uma pasta contendo o jogo ou suas subpastas."
+                    scanStatus.text = "0 games detected in ${settings.gamesRoot}. $detail."
                 } else {
                     scanStatus.text = "${result.games.size} game(s) detected ($detail). " +
-                        "Tap to play; long-press for game settings."
+                        "Tap to play, long-press or use the gear for game settings."
                 }
             }
         }
@@ -617,21 +676,14 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun toggle(text: String, checked: Boolean, onChange: (Boolean) -> Unit) = CheckBox(this).apply {
-        this.text = text
-        isChecked = checked
-        setPadding(0, 0, 12.dp, 0)
-        setOnCheckedChangeListener { _, value -> onChange(value) }
-    }
-
     private fun refreshStorageState() {
         val granted = Environment.isExternalStorageManager()
         storageStatus.text = if (granted) {
             "All-files access: granted"
         } else {
-            "All-files access: not granted. Games live on shared storage, so the launcher needs it."
+            "All-files access: not granted. Games live on shared storage, so NightlyFox needs it."
         }
-        grantButton.visibility = if (granted) View.GONE else View.VISIBLE
+        storageBanner.visibility = if (granted) View.GONE else View.VISIBLE
     }
 
     private fun openAllFilesAccessSettings() {
@@ -645,7 +697,7 @@ class MainActivity : Activity() {
             try {
                 startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
             } catch (missing: ActivityNotFoundException) {
-                showMessage("Ative o acesso a todos os arquivos nas configurações do Android para KytyPS5 Plus.")
+                showMessage("Enable all-files access for NightlyFox in the Android settings.")
             }
         }
     }
@@ -658,19 +710,5 @@ class MainActivity : Activity() {
         const val REQUEST_PICK_GAMES_FOLDER = 1
         const val REQUEST_EXPORT_LOGS = 4
         const val COVER_DP = 150
-    }
-
-    private fun label(
-        text: String,
-        sizeSp: Float = 14f,
-        bold: Boolean = false,
-        secondary: Boolean = false,
-    ): TextView = TextView(this).apply {
-        this.text = text
-        textSize = sizeSp
-        if (bold) setTypeface(typeface, Typeface.BOLD)
-        if (secondary) alpha = 0.7f
-        setTextColor(if (secondary) Color.rgb(151, 171, 198) else Color.rgb(237, 245, 255))
-        setPadding(0, 4.dp, 0, 4.dp)
     }
 }

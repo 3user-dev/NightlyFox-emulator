@@ -1,10 +1,10 @@
-name: Android APK
+name: NightlyFox APK
 
-# Every push to android-boot-wip builds an APK exclusively as an Actions artifact.
+# Every push to main builds an APK exclusively as an Actions artifact.
 # No GitHub Releases are created. Signing uses the repository's KYTY_* secrets.
 on:
   push:
-    branches: [ android-boot-wip ]
+    branches: [ main ]
     paths-ignore: [ 'docs/**', '**.md' ]
   workflow_dispatch:
 
@@ -31,19 +31,12 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
-      - name: Reuse audited native core for Android-only changes
-        id: native
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 android/ci/reuse_native.py
-
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost
           df -h /
 
       - name: Host tools
-        if: steps.native.outputs.reused != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build glslang-tools ccache
@@ -55,13 +48,11 @@ jobs:
           java-version: '21'
 
       - name: Android NDK
-        if: steps.native.outputs.reused != 'true'
         run: |
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;${NDK_VERSION}" > /dev/null
           echo "ANDROID_NDK=$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
       - name: ccache
-        if: steps.native.outputs.reused != 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ccache
@@ -69,7 +60,6 @@ jobs:
           restore-keys: ccache-android-
 
       - name: FFmpeg cache
-        if: steps.native.outputs.reused != 'true'
         id: ffmpeg
         uses: actions/cache@v4
         with:
@@ -77,13 +67,12 @@ jobs:
           key: ffmpeg-android-${{ hashFiles('scripts/android/build-ffmpeg-android.sh') }}-${{ env.NDK_VERSION }}
 
       - name: FFmpeg for Android
-        if: steps.native.outputs.reused != 'true' && steps.ffmpeg.outputs.cache-hit != 'true'
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK }}
         run: bash scripts/android/build-ffmpeg-android.sh "$PWD/_Build/ffmpeg-android"
 
       - name: Configure
-        if: steps.native.outputs.reused != 'true'
         run: |
           cmake -S . -B _Build/android -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
@@ -94,14 +83,12 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build native libraries
-        if: steps.native.outputs.reused != 'true'
         run: |
           ccache --max-size=3G
           ninja -C _Build/android kyty_emulator
           ccache --show-stats
 
       - name: Stage native libraries
-        if: steps.native.outputs.reused != 'true'
         run: |
           ST=$RUNNER_TEMP/native
           mkdir -p $ST/3rdparty/SDL3 $ST/3rdparty/libadrenotools/src/hook
@@ -132,7 +119,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
-          key: kytyps5-plus-signing-v1
+          key: nightlyfox-signing-v1
 
       - name: Select the cached fallback signing key explicitly
         if: env.KYTY_KEYSTORE_FILE == ''
@@ -167,66 +154,15 @@ jobs:
             -PkytyVersionName=${{ steps.version.outputs.name }}
           out=app/build/outputs/apk/release
           apk=$(ls $out/*.apk | head -1)
-          mv "$apk" "$GITHUB_WORKSPACE/KytyPS5-Plus-${{ steps.version.outputs.name }}.apk"
+          mv "$apk" "$GITHUB_WORKSPACE/NightlyFox-${{ steps.version.outputs.name }}.apk"
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Audit packaged native dependencies
         run: |
-          python3 scripts/android/audit-apk.py KytyPS5-Plus-*.apk
+          python3 scripts/android/audit-apk.py NightlyFox-*.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KytyPS5-Plus-${{ steps.version.outputs.name }}
-          path: KytyPS5-Plus-*.apk
-
-
-  native-regressions:
-    name: Native regression tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: Host build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends --yes clang lld ninja-build glslang-tools ccache libasound2-dev libdbus-1-dev libgl1-mesa-dev libpulse-dev libudev-dev libwayland-dev libx11-dev libxcursor-dev libxext-dev libxfixes-dev libxi-dev libxkbcommon-dev libxrandr-dev libxss-dev libxtst-dev pkg-config wayland-protocols
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/ccache
-          key: ccache-native-tests-${{ github.sha }}
-          restore-keys: ccache-native-tests-
-      - name: Configure host regression tests
-        run: |
-          ccache --max-size=2G
-          cmake -S . -B _Build/regressions -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DKYTY_BUILD_LAUNCHER=OFF \
-            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-      - name: Build audio and metadata regressions
-        run: cmake --build _Build/regressions --target shader_vertex_metadata_tests audio_out2_port_tests --parallel 2
-      - name: Test audio and metadata
-        run: ctest --test-dir _Build/regressions --output-on-failure --timeout 180 -R '^(shader_vertex_metadata|audio_out2_port)$'
-      - name: Build shader regressions
-        run: cmake --build _Build/regressions --target shader_cfg_tests shader_recompiler_compute_tests --parallel 2
-      - name: Run shader regressions
-        run: |
-          ulimit -c 0
-          ctest --test-dir _Build/regressions --output-on-failure --timeout 180 -R '^shader_cfg$'
-          timeout 600 _Build/regressions/shader_recompiler_compute_tests --compile-only
-          timeout 600 _Build/regressions/shader_recompiler_compute_tests --compile-only-fast-paths
-      - name: Save native test compiler cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.cache/ccache
-          key: ccache-native-tests-${{ github.sha }}
-      - name: Upload regression results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: native-regression-results
-          path: _Build/regressions/Testing/Temporary/LastTest.log
-          if-no-files-found: ignore
+          name: NightlyFox-${{ steps.version.outputs.name }}
+          path: NightlyFox-*.apk

@@ -132,9 +132,9 @@ class GameOverlays(
             orientation = LinearLayout.VERTICAL
             setPadding(18.dp, 20.dp, 18.dp, 18.dp)
             background = GradientDrawable().apply {
-                setColor(Color.rgb(17, 30, 49))
+                setColor(Color.rgb(18, 22, 31))
                 cornerRadius = 16.dp.toFloat()
-                setStroke(1.dp, Color.rgb(53, 91, 126))
+                setStroke(1.dp, Color.rgb(44, 51, 68))
             }
         }
         fun heading(text: String, size: Float, color: Int = Color.WHITE) = TextView(activity).apply {
@@ -144,9 +144,9 @@ class GameOverlays(
             setPadding(0, 0, 0, 12.dp)
             if (size >= 15f) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
-        sheet.addView(heading("KYTYPS5 PLUS  /  IN-GAME", 11f, Color.rgb(107, 207, 255)))
+        sheet.addView(heading("NIGHTLYFOX  /  IN-GAME", 11f, Color.rgb(77, 163, 255)))
         sheet.addView(heading("Game menu", 21f))
-        sheet.addView(heading("Change the overlay or exit the game.", 12f, Color.rgb(164, 187, 210)))
+        sheet.addView(heading("Change the overlay or exit the game.", 12f, Color.rgb(152, 161, 179)))
         lateinit var dialog: AlertDialog
         fun action(title: String, danger: Boolean = false, onClick: () -> Unit) {
             val button = TextView(activity).apply {
@@ -157,8 +157,8 @@ class GameOverlays(
                 setPadding(14.dp, 0, 12.dp, 0)
                 background = GradientDrawable().apply {
                     cornerRadius = 12.dp.toFloat()
-                    setColor(if (danger) Color.rgb(70, 30, 41) else Color.rgb(26, 47, 73))
-                    setStroke(1.dp, if (danger) Color.rgb(132, 59, 69) else Color.rgb(47, 79, 112))
+                    setColor(if (danger) Color.rgb(70, 30, 41) else Color.rgb(26, 31, 43))
+                    setStroke(1.dp, if (danger) Color.rgb(132, 59, 69) else Color.rgb(44, 51, 68))
                 }
                 setOnClickListener { onClick() }
             }

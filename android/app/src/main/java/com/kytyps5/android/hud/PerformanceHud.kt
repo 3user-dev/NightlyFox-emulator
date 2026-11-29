@@ -43,7 +43,7 @@ class PerformanceHud(context: Context) {
         text = "●  KYTY  /  LIVE"
         textSize = 9f
         letterSpacing = 0.13f
-        setTextColor(Color.rgb(113, 219, 255))
+        setTextColor(Color.rgb(77, 163, 255))
         setTypeface(typeface, Typeface.BOLD)
     }
     private val measurements = TextView(context).apply {

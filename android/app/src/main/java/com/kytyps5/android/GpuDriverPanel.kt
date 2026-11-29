@@ -206,8 +206,8 @@ class GpuDriverPanel(
         setTextColor(android.graphics.Color.WHITE)
         background = android.graphics.drawable.GradientDrawable().apply {
             cornerRadius = activity.resources.displayMetrics.density * 11f
-            setColor(android.graphics.Color.rgb(33, 93, 149))
-            setStroke(1, android.graphics.Color.rgb(57, 132, 189))
+            setColor(android.graphics.Color.rgb(0, 112, 209))
+            setStroke(1, android.graphics.Color.rgb(77, 163, 255))
         }
         setOnClickListener { onClick() }
     }
