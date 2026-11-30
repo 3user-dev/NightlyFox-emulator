@@ -1,5 +1,7 @@
 package com.nightlyfox.ps5.drivers
 
+import com.nightlyfox.ps5.L
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Typeface
@@ -61,7 +63,7 @@ class DriverBrowserDialog(
             orientation = LinearLayout.HORIZONTAL
             addView(spinner, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(Button(activity).apply {
-                text = "Refresh"
+                text = L.tr("Refresh", "Обновить")
                 setOnClickListener { load(forceRefresh = true) }
             })
         }
@@ -81,9 +83,9 @@ class DriverBrowserDialog(
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
         AlertDialog.Builder(activity)
-            .setTitle("Download GPU drivers")
+            .setTitle(L.tr("Download GPU drivers", "Скачать драйверы GPU"))
             .setView(ScrollView(activity).apply { addView(content) })
-            .setNegativeButton("Close", null)
+            .setNegativeButton(L.tr("Close", "Закрыть"), null)
             .setOnDismissListener {
                 cancelled.set(true)
                 worker.shutdown()
@@ -94,7 +96,7 @@ class DriverBrowserDialog(
     private fun load(forceRefresh: Boolean) {
         val current = ++request
         val target = repo
-        status.text = "Loading ${target.slug}…"
+        status.text = L.tr("Loading ${target.slug}…", "Загрузка ${target.slug}…")
         list.removeAllViews()
         background {
             if (model == null) model = adrenoModel()
@@ -105,7 +107,7 @@ class DriverBrowserDialog(
 
     private fun render(result: CatalogResult) {
         list.removeAllViews()
-        val gpu = model?.let { "Adreno $it" } ?: "GPU not detected"
+        val gpu = model?.let { "Adreno $it" } ?: L.tr("GPU not detected", "GPU не определён")
         when (result) {
             is CatalogResult.Failure -> status.text = "$gpu · ${result.message}"
             is CatalogResult.Releases -> {
@@ -135,18 +137,18 @@ class DriverBrowserDialog(
         }
         addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(Button(activity).apply {
-            text = "Get"
+            text = L.tr("Get", "Скачать")
             setOnClickListener { download(asset) }
         })
     }
 
     private fun download(asset: DriverAsset) {
         if (busy) {
-            status.text = "Wait for the current download or install to finish."
+            status.text = L.tr("Wait for the current download or install to finish.", "Дождитесь окончания текущей загрузки или установки.")
             return
         }
         busy = true
-        status.text = "Downloading ${asset.name}…"
+        status.text = L.tr("Downloading ${asset.name}…", "Загрузка ${asset.name}…")
         background {
             var lastPercent = -1
             val result = downloader.download(
@@ -174,18 +176,18 @@ class DriverBrowserDialog(
     }
 
     private fun confirmInstall(asset: DriverAsset, done: DownloadResult.Done) {
-        status.text = "Downloaded ${asset.name}."
+        status.text = L.tr("Downloaded ${asset.name}.", "Загружено: ${asset.name}.")
         val check = when (done.verified) {
             true -> "✓ matches the sha256 GitHub published"
-            null -> "GitHub published no checksum for this file"
+            null -> L.tr("GitHub published no checksum for this file", "GitHub не публикует контрольную сумму этого файла")
             false -> "✗ mismatch"
         }
         AlertDialog.Builder(activity)
-            .setTitle("Install ${asset.name}?")
+            .setTitle(L.tr("Install ${asset.name}?", "Установить ${asset.name}?"))
             .setMessage("sha256: ${done.sha256}\n$check")
-            .setPositiveButton("Install and use") { _, _ -> install(done.file, useNow = true) }
-            .setNeutralButton("Install only") { _, _ -> install(done.file, useNow = false) }
-            .setNegativeButton("Cancel") { _, _ ->
+            .setPositiveButton(L.tr("Install and use", "Установить и использовать")) { _, _ -> install(done.file, useNow = true) }
+            .setNeutralButton(L.tr("Install only", "Только установить")) { _, _ -> install(done.file, useNow = false) }
+            .setNegativeButton(L.tr("Cancel", "Отмена")) { _, _ ->
                 done.file.delete()
                 busy = false
             }
@@ -197,7 +199,7 @@ class DriverBrowserDialog(
     }
 
     private fun install(file: File, useNow: Boolean) {
-        status.text = "Installing…"
+        status.text = L.tr("Installing…", "Установка…")
         background {
             val result = try {
                 file.inputStream().use(store::import)
@@ -212,7 +214,7 @@ class DriverBrowserDialog(
                 if (activity.isDestroyed) return@runOnUiThread
                 when (result) {
                     is DriverImportResult.Imported -> {
-                        status.text = "Installed ${result.driver.label}."
+                        status.text = L.tr("Installed ${result.driver.label}.", "Установлен ${result.driver.label}.")
                         onInstalled(result.driver, useNow)
                     }
                     is DriverImportResult.Failure -> status.text = result.message

@@ -6,13 +6,18 @@ import com.nightlyfox.ps5.hud.HudMode
 
 /** Output resolution the emulator renders at. Values are passed as --screen-width / --screen-height. */
 enum class Resolution(
-    val label: String,
+    private val en: String,
+    private val ru: String,
     val width: Int,
     val height: Int,
     val storageValue: String,
 ) {
-    HD_720(label = "720p", width = 1280, height = 720, storageValue = "720"),
-    FULL_HD_1080(label = "1080p", width = 1920, height = 1080, storageValue = "1080");
+    LOW_540(en = "540p (low)", ru = "540p (низкое)", width = 960, height = 540, storageValue = "540"),
+    HD_720(en = "720p", ru = "720p", width = 1280, height = 720, storageValue = "720"),
+    FULL_HD_1080(en = "1080p", ru = "1080p", width = 1920, height = 1080, storageValue = "1080"),
+    QHD_1440(en = "1440p (high)", ru = "1440p (высокое)", width = 2560, height = 1440, storageValue = "1440");
+
+    val label: String get() = L.tr(en, ru)
 
     companion object {
         fun fromStorage(value: String?): Resolution =
@@ -25,15 +30,16 @@ enum class Resolution(
  * size (the output resolution stays as chosen). Passed as --render-scale; omitted at native.
  */
 enum class RenderScale(
-    val label: String,
+    private val en: String,
+    private val ru: String,
     val factor: String,
     val storageValue: String,
 ) {
-    HALF(label = "0.5X", factor = "0.5", storageValue = "0.5"),
-    THREE_QUARTER(label = "0.75X", factor = "0.75", storageValue = "0.75"),
-    NATIVE(label = "1X (native)", factor = "1.0", storageValue = "1.0"),
-    ONE_AND_HALF(label = "1.5X", factor = "1.5", storageValue = "1.5"),
-    DOUBLE(label = "2X (slow)", factor = "2.0", storageValue = "2.0");
+    NATIVE(en = "Native", ru = "Родное", factor = "1.0", storageValue = "1.0"),
+    THREE_QUARTER(en = "75%", ru = "75%", factor = "0.75", storageValue = "0.75"),
+    HALF(en = "50%", ru = "50%", factor = "0.5", storageValue = "0.5");
+
+    val label: String get() = L.tr(en, ru)
 
     companion object {
         fun fromStorage(value: String?): RenderScale =

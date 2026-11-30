@@ -75,19 +75,54 @@ class LauncherSettings(context: Context) {
             prefs.edit().putBoolean(KEY_GPU_TURBO, value).apply()
         }
 
+    /** Interface language: "en" or "ru" (defaults to the device language on first run). */
+    var language: String
+        get() = L.sanitize(prefs.getString(KEY_LANGUAGE, null))
+        set(value) { prefs.edit().putString(KEY_LANGUAGE, L.sanitize(value)).apply() }
+
+    var theme: ThemeId
+        get() = ThemeId.fromStorage(prefs.getString(KEY_THEME, null))
+        set(value) { prefs.edit().putString(KEY_THEME, value.storageValue).apply() }
+
+    /**
+     * Stability mode: 75% render scale, no max GPU clock and Turnip sysmem rendering. Slower, but avoids
+     * most artifacts, flicker and thermal throttling on mid-power GPUs.
+     */
+    var stabilityMode: Boolean
+        get() = prefs.getBoolean(KEY_STABILITY, false)
+        set(value) { prefs.edit().putBoolean(KEY_STABILITY, value).apply() }
+
+    /** Re-launch the game once, automatically, when the very first launch after install ends in a crash. */
+    var autoRetryFirstLaunch: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_RETRY, true)
+        set(value) { prefs.edit().putBoolean(KEY_AUTO_RETRY, value).apply() }
+
+    /** Number of launches in which the emulator rendered at least one frame (0 = nothing has ever worked yet). */
+    var successfulLaunches: Int
+        get() = prefs.getInt(KEY_SUCCESSFUL_LAUNCHES, 0)
+        set(value) { prefs.edit().putInt(KEY_SUCCESSFUL_LAUNCHES, value).commit() }
+
+    /** Game started but not yet exited cleanly. Still set at the next start of the launcher = the process died. */
+    var pendingLaunchPath: String?
+        get() = prefs.getString(KEY_PENDING_LAUNCH, null)
+        set(value) { prefs.edit().apply { if (value == null) remove(KEY_PENDING_LAUNCH) else putString(KEY_PENDING_LAUNCH, value) }.commit() }
+
+    /** Set after the automatic retry so a game that keeps crashing is not relaunched in a loop. */
+    var retriedPath: String?
+        get() = prefs.getString(KEY_RETRIED_PATH, null)
+        set(value) { prefs.edit().apply { if (value == null) remove(KEY_RETRIED_PATH) else putString(KEY_RETRIED_PATH, value) }.commit() }
+
+    /** Pass DualSense-friendly SDL HID settings to the emulator (native PS5 pad driver instead of the Android gamepad layer). */
+    var dualSenseNative: Boolean
+        get() = prefs.getBoolean(KEY_DUALSENSE, true)
+        set(value) { prefs.edit().putBoolean(KEY_DUALSENSE, value).apply() }
+
     fun gameSettings(gamePath: String): GameSettings =
         GameSettings.fromJson(prefs.getString(KEY_GAME_SETTINGS_PREFIX + gamePath, null))
 
     fun setGameSettings(gamePath: String, settings: GameSettings) {
         val key = KEY_GAME_SETTINGS_PREFIX + gamePath
         prefs.edit().apply { if (settings == GameSettings.DEFAULT) remove(key) else putString(key, settings.toJson()) }.apply()
-    }
-
-    /** Epoch millis of the last launch from the launcher (0 = never); feeds the "Recently Played" filter. */
-    fun lastPlayed(gamePath: String): Long = prefs.getLong(KEY_LAST_PLAYED_PREFIX + gamePath, 0L)
-
-    fun markPlayed(gamePath: String, timeMillis: Long = System.currentTimeMillis()) {
-        prefs.edit().putLong(KEY_LAST_PLAYED_PREFIX + gamePath, timeMillis).apply()
     }
 
     /** Per-game GPU driver override (keyed by game path): null follows [gpuDriverId]. */
@@ -124,8 +159,15 @@ class LauncherSettings(context: Context) {
         private const val KEY_HUD_MODE = "hud_mode"
         private const val KEY_TOUCH_CONTROLS = "touch_controls_enabled"
         private const val KEY_GPU_TURBO = "gpu_turbo"
+        private const val KEY_LANGUAGE = "language"
+        private const val KEY_THEME = "theme"
+        private const val KEY_STABILITY = "stability_mode"
+        private const val KEY_AUTO_RETRY = "auto_retry_first_launch"
+        private const val KEY_SUCCESSFUL_LAUNCHES = "successful_launches"
+        private const val KEY_PENDING_LAUNCH = "pending_launch"
+        private const val KEY_RETRIED_PATH = "retried_path"
+        private const val KEY_DUALSENSE = "dualsense_native"
         private const val KEY_GAME_SETTINGS_PREFIX = "game_settings:"
         private const val KEY_GAME_PRESETS_PREFIX = "game_presets:"
-        private const val KEY_LAST_PLAYED_PREFIX = "last_played:"
     }
 }

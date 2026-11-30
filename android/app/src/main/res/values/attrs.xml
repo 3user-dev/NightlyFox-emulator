@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <attr name="nfSurface" format="color" />
+    <attr name="nfSurfaceHi" format="color" />
+    <attr name="nfStroke" format="color" />
+    <attr name="nfAccent" format="color" />
+    <attr name="nfText" format="color" />
+    <attr name="nfTextDim" format="color" />
+</resources>

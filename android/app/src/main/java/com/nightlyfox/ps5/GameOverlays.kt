@@ -132,57 +132,57 @@ class GameOverlays(
             orientation = LinearLayout.VERTICAL
             setPadding(18.dp, 20.dp, 18.dp, 18.dp)
             background = GradientDrawable().apply {
-                setColor(Color.rgb(18, 22, 31))
+                setColor(NightTheme.SURFACE)
                 cornerRadius = 16.dp.toFloat()
-                setStroke(1.dp, Color.rgb(44, 51, 68))
+                setStroke(1.dp, NightTheme.STROKE)
             }
         }
-        fun heading(text: String, size: Float, color: Int = Color.WHITE) = TextView(activity).apply {
+        fun heading(text: String, size: Float, color: Int = NightTheme.TEXT) = TextView(activity).apply {
             this.text = text
             textSize = size
             setTextColor(color)
             setPadding(0, 0, 0, 12.dp)
             if (size >= 15f) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
-        sheet.addView(heading("NIGHTLYFOX  /  IN-GAME", 11f, Color.rgb(77, 163, 255)))
-        sheet.addView(heading("Game menu", 21f))
-        sheet.addView(heading("Change the overlay or exit the game.", 12f, Color.rgb(152, 161, 179)))
+        sheet.addView(heading("NIGHTLYFOX  /  IN-GAME", 11f, NightTheme.ACCENT))
+        sheet.addView(heading(L.tr("Game menu", "Меню игры"), 21f))
+        sheet.addView(heading(L.tr("Change the overlay or exit the game.", "Настройте оверлей или выйдите из игры."), 12f, NightTheme.TEXT_DIM))
         lateinit var dialog: AlertDialog
         fun action(title: String, danger: Boolean = false, onClick: () -> Unit) {
             val button = TextView(activity).apply {
                 text = title
                 textSize = 14f
                 gravity = Gravity.CENTER_VERTICAL
-                setTextColor(if (danger) Color.rgb(255, 165, 170) else Color.WHITE)
+                setTextColor(if (danger) Color.rgb(255, 165, 170) else NightTheme.TEXT)
                 setPadding(14.dp, 0, 12.dp, 0)
                 background = GradientDrawable().apply {
                     cornerRadius = 12.dp.toFloat()
-                    setColor(if (danger) Color.rgb(70, 30, 41) else Color.rgb(26, 31, 43))
-                    setStroke(1.dp, if (danger) Color.rgb(132, 59, 69) else Color.rgb(44, 51, 68))
+                    setColor(if (danger) Color.rgb(70, 30, 41) else NightTheme.SURFACE_HI)
+                    setStroke(1.dp, if (danger) Color.rgb(132, 59, 69) else NightTheme.STROKE)
                 }
                 setOnClickListener { onClick() }
             }
             sheet.addView(button, LinearLayout.LayoutParams(-1, 44.dp).apply { bottomMargin = 10.dp })
         }
-        action("Retomar jogo") { dialog.dismiss() }
-        action(if (controller.visibility == View.VISIBLE) "Hide touch controls" else "Show touch controls") {
+        action(L.tr("Resume game", "Продолжить игру")) { dialog.dismiss() }
+        action(if (controller.visibility == View.VISIBLE) L.tr("Hide touch controls", "Скрыть экранное управление") else L.tr("Show touch controls", "Показать экранное управление")) {
             setControllerVisible(controller.visibility != View.VISIBLE)
             dialog.dismiss()
         }
-        action("Edit touch controls") {
+        action(L.tr("Edit touch controls", "Изменить экранное управление")) {
             setControllerVisible(true)
             menuButton.visibility = View.GONE
             editor.open()
             dialog.dismiss()
         }
-        action(if (hudWanted) "Hide performance HUD" else "Show performance HUD") {
+        action(if (hudWanted) L.tr("Hide performance HUD", "Скрыть HUD") else L.tr("Show performance HUD", "Показать HUD")) {
             setHudVisible(!hudWanted)
             dialog.dismiss()
         }
-        action("HUD style: " + mode.label) {
+        action(L.tr("HUD style: ", "Стиль HUD: ") + mode.label) {
             dialog.dismiss()
             AlertDialog.Builder(activity)
-                .setTitle("Performance HUD")
+                .setTitle(L.tr("Performance HUD", "HUD производительности"))
                 .setSingleChoiceItems(HudMode.entries.map { it.label }.toTypedArray(),
                     HudMode.entries.indexOf(mode)) { chooser, which ->
                     mode = HudMode.entries[which]
@@ -190,16 +190,16 @@ class GameOverlays(
                     LauncherSettings(activity).hudMode = mode
                     chooser.dismiss()
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(L.tr("Cancel", "Отмена"), null)
                 .show()
         }
-        action("Exit game", danger = true) {
+        action(L.tr("Exit game", "Выйти из игры"), danger = true) {
             dialog.dismiss()
             AlertDialog.Builder(activity)
-                .setTitle("Exit game?")
-                .setMessage("Close the game and return to the library? Unsaved progress may be lost.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Exit game") { _, _ ->
+                .setTitle(L.tr("Exit game?", "Выйти из игры?"))
+                .setMessage(L.tr("Close the game and return to the library? Unsaved progress may be lost.", "Закрыть игру и вернуться в библиотеку? Несохранённый прогресс может быть потерян."))
+                .setNegativeButton(L.tr("Cancel", "Отмена"), null)
+                .setPositiveButton(L.tr("Exit game", "Выйти из игры")) { _, _ ->
                     controller.releaseAll()
                     performanceHud.stop()
                     activity.finish()

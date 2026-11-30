@@ -41,14 +41,14 @@ class GameSettingsDialog(
 
     fun show(game: GameEntry) {
         val current = settings.gameSettings(game.path)
-        val resolution = spinner(listOf("Global (${settings.resolution.label})") + Resolution.entries.map { it.label })
+        val resolution = spinner(listOf(L.tr("Global (${settings.resolution.label})", "Общее (${settings.resolution.label})")) + Resolution.entries.map { it.label })
         resolution.setSelection(current.resolution?.let { Resolution.entries.indexOf(it) + 1 } ?: 0)
-        val renderScale = spinner(listOf("Global (${settings.renderScale.label})") + RenderScale.entries.map { it.label })
+        val renderScale = spinner(listOf(L.tr("Global (${settings.renderScale.label})", "Общее (${settings.renderScale.label})")) + RenderScale.entries.map { it.label })
         renderScale.setSelection(current.renderScale?.let { RenderScale.entries.indexOf(it) + 1 } ?: 0)
-        val hud = triState("Performance HUD", current.hud, settings.hudEnabled)
-        val hudMode = spinner(listOf("Global (${settings.hudMode.label})") + HudMode.entries.map { it.label })
+        val hud = triState(L.tr("Performance HUD", "HUD производительности"), current.hud, settings.hudEnabled)
+        val hudMode = spinner(listOf(L.tr("Global (${settings.hudMode.label})", "Общее (${settings.hudMode.label})")) + HudMode.entries.map { it.label })
         hudMode.setSelection(current.hudMode?.let { HudMode.entries.indexOf(it) + 1 } ?: 0)
-        val touch = triState("Touch controls", current.touchControls, settings.touchControlsEnabled)
+        val touch = triState(L.tr("Touch controls", "Экранное управление"), current.touchControls, settings.touchControlsEnabled)
         val gpuTurbo = triState(GPU_TURBO_LABEL, current.gpuTurbo, settings.gpuTurbo)
         val env = EditText(activity).apply {
             setText(EnvVars.format(current.envVars))
@@ -69,32 +69,32 @@ class GameSettingsDialog(
             orientation = LinearLayout.VERTICAL
             setPadding(20.dp, 8.dp, 20.dp, 8.dp)
             addView(label(listOfNotNull(game.titleId, game.path).joinToString("\n"), secondary = true))
-            addView(label("Resolution", bold = true))
+            addView(label(L.tr("Resolution", "Разрешение"), bold = true))
             addView(resolution)
-            addView(label("Render scale (internal resolution of frame-sized render targets)", bold = true))
+            addView(label(L.tr("Render scale (internal resolution of frame-sized render targets)", "Масштаб рендера (внутреннее разрешение кадра)"), bold = true))
             addView(renderScale)
-            addView(label("GPU driver", bold = true))
+            addView(label(L.tr("GPU driver", "Драйвер GPU"), bold = true))
             addView(driverButton)
             addView(hud.first)
-            addView(label("HUD style", bold = true))
+            addView(label(L.tr("HUD style", "Стиль HUD"), bold = true))
             addView(hudMode)
             addView(touch.first)
             addView(gpuTurbo.first)
             if (presetSwitches.isNotEmpty()) {
-                addView(label("Game presets", bold = true))
-                addView(label("Known-good config files for this game, written into its data folder before launch. Off removes them again.", secondary = true))
+                addView(label(L.tr("Game presets", "Пресеты игры"), bold = true))
+                addView(label(L.tr("Known-good config files for this game, written into its data folder before launch. Off removes them again.", "Проверенные конфиги для этой игры записываются в её папку данных перед запуском. Выключение удаляет их."), secondary = true))
                 presetSwitches.forEach { (preset, switch) ->
                     addView(switch)
                     if (preset.description.isNotEmpty()) addView(label(preset.description, secondary = true))
                 }
             }
-            addView(label("Environment variables (one KEY=VALUE per line)", bold = true))
+            addView(label(L.tr("Environment variables (one KEY=VALUE per line)", "Переменные окружения (KEY=VALUE, по одной на строку)"), bold = true))
             addView(env)
             addView(presetsRow(env))
             addView(errors)
             if (layouts.hasGameLayout(game.path)) {
                 addView(Button(activity).apply {
-                    text = "Reset this game's controller layout"
+                    text = L.tr("Reset this game's controller layout", "Сбросить раскладку управления этой игры")
                     isAllCaps = false
                     setOnClickListener {
                         layouts.deleteGameLayout(game.path)
@@ -106,9 +106,9 @@ class GameSettingsDialog(
         val dialog = AlertDialog.Builder(activity)
             .setTitle(game.title)
             .setView(ScrollView(activity).apply { addView(content) })
-            .setPositiveButton("Save", null)
-            .setNeutralButton("Reset all", null)
-            .setNegativeButton("Cancel", null)
+            .setPositiveButton(L.tr("Save", "Сохранить"), null)
+            .setNeutralButton(L.tr("Reset all", "Сбросить всё"), null)
+            .setNegativeButton(L.tr("Cancel", "Отмена"), null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -146,7 +146,7 @@ class GameSettingsDialog(
 
     /** Global / On / Off selector; the second value reads the choice back (null = global). */
     private fun triState(title: String, value: Boolean?, global: Boolean): Pair<View, () -> Boolean?> {
-        val spinner = spinner(listOf("Global (${if (global) "on" else "off"})", "On", "Off"))
+        val spinner = spinner(listOf(L.tr("Global (${if (global) "on" else "off"})", "Общее (${if (global) "вкл" else "выкл"})"), L.tr("On", "Вкл"), L.tr("Off", "Выкл")))
         spinner.setSelection(when (value) { null -> 0; true -> 1; false -> 2 })
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -164,11 +164,11 @@ class GameSettingsDialog(
     }
 
     private fun presetsRow(env: EditText): View = Button(activity).apply {
-        text = "Add preset…"
+        text = L.tr("Add preset…", "Добавить пресет…")
         isAllCaps = false
         setOnClickListener {
             AlertDialog.Builder(activity)
-                .setTitle("Common Turnip / Mesa variables")
+                .setTitle(L.tr("Common Turnip / Mesa variables", "Частые переменные Turnip / Mesa"))
                 .setItems(ENV_PRESETS.map { "${it.first}\n  ${it.second}" }.toTypedArray()) { _, which ->
                     val line = ENV_PRESETS[which].first
                     val text = env.text.toString().trimEnd()
@@ -191,7 +191,7 @@ class GameSettingsDialog(
     }
 
     companion object {
-        const val GPU_TURBO_LABEL = "Max GPU clock (faster, runs hotter)"
+        val GPU_TURBO_LABEL: String get() = L.tr("Max GPU clock (faster, runs hotter)", "Макс. частота GPU (быстрее, но горячее)")
 
         private val ENV_PRESETS = listOf(
             "TU_DEBUG=sysmem" to "Force sysmem rendering (fixes GMEM corruption / rainbow textures)",

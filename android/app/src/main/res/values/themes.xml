@@ -1,39 +1,179 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.NightlyFox" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:colorAccent">#4DA3FF</item>
-        <item name="android:colorControlNormal">#98A1B3</item>
-        <item name="android:colorControlActivated">#4DA3FF</item>
-        <item name="android:colorBackground">#07090E</item>
-        <item name="android:textColorPrimary">#F3F5F9</item>
-        <item name="android:textColorSecondary">#98A1B3</item>
+        <item name="android:colorAccent">#FF4DA3FF</item>
+        <item name="android:colorControlNormal">#FF98A1B3</item>
+        <item name="android:colorControlActivated">#FF4DA3FF</item>
+        <item name="android:colorBackground">#FF07090E</item>
+        <item name="android:textColorPrimary">#FFF3F5F9</item>
+        <item name="android:textColorSecondary">#FF98A1B3</item>
+        <item name="nfSurface">#FF12161F</item>
+        <item name="nfSurfaceHi">#FF1A1F2B</item>
+        <item name="nfStroke">#FF2C3344</item>
+        <item name="nfAccent">#FF4DA3FF</item>
+        <item name="nfText">#FFF3F5F9</item>
+        <item name="nfTextDim">#FF98A1B3</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:windowBackground">#07090E</item>
+        <item name="android:windowBackground">#FF07090E</item>
         <item name="android:alertDialogTheme">@style/Theme.NightlyFox.Dialog</item>
         <item name="android:buttonStyle">@style/Widget.NightlyFox.Button</item>
         <item name="android:spinnerStyle">@style/Widget.NightlyFox.Spinner</item>
     </style>
     <style name="Theme.NightlyFox.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">#4DA3FF</item>
-        <item name="android:colorControlNormal">#98A1B3</item>
-        <item name="android:colorControlActivated">#4DA3FF</item>
-        <item name="android:colorBackground">#12161F</item>
+        <item name="android:colorAccent">#FF4DA3FF</item>
+        <item name="android:colorControlNormal">#FF98A1B3</item>
+        <item name="android:colorControlActivated">#FF4DA3FF</item>
+        <item name="android:colorBackground">#FF12161F</item>
+        <item name="android:textColorPrimary">#FFF3F5F9</item>
+        <item name="android:textColorSecondary">#FF98A1B3</item>
+        <item name="nfSurface">#FF12161F</item>
+        <item name="nfSurfaceHi">#FF1A1F2B</item>
+        <item name="nfStroke">#FF2C3344</item>
+        <item name="nfAccent">#FF4DA3FF</item>
+        <item name="nfText">#FFF3F5F9</item>
+        <item name="nfTextDim">#FF98A1B3</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowBackground">@drawable/panel_surface</item>
-        <item name="android:textColorPrimary">#F3F5F9</item>
-        <item name="android:textColorSecondary">#98A1B3</item>
-        <item name="android:windowMinWidthMajor">82%</item>
-        <item name="android:windowMinWidthMinor">92%</item>
-        <item name="android:dialogPreferredPadding">16dp</item>
-        <item name="android:buttonStyle">@style/Widget.NightlyFox.Button</item>
-        <item name="android:spinnerStyle">@style/Widget.NightlyFox.Spinner</item>
         <item name="android:buttonBarPositiveButtonStyle">@style/Widget.NightlyFox.Button</item>
         <item name="android:buttonBarNegativeButtonStyle">@style/Widget.NightlyFox.Button</item>
         <item name="android:buttonBarNeutralButtonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:buttonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:spinnerStyle">@style/Widget.NightlyFox.Spinner</item>
+        <item name="android:windowMinWidthMajor">82%</item>
+        <item name="android:windowMinWidthMinor">92%</item>
+        <item name="android:dialogPreferredPadding">16dp</item>
+    </style>
+    <style name="Theme.NightlyFox.Dark" parent="Theme.NightlyFox">
+        <item name="android:colorAccent">#FFC8CDD7</item>
+        <item name="android:colorControlNormal">#FF9A9A9A</item>
+        <item name="android:colorControlActivated">#FFC8CDD7</item>
+        <item name="android:colorBackground">#FF000000</item>
+        <item name="android:textColorPrimary">#FFEDEDED</item>
+        <item name="android:textColorSecondary">#FF9A9A9A</item>
+        <item name="nfSurface">#FF121212</item>
+        <item name="nfSurfaceHi">#FF1E1E1E</item>
+        <item name="nfStroke">#FF303030</item>
+        <item name="nfAccent">#FFC8CDD7</item>
+        <item name="nfText">#FFEDEDED</item>
+        <item name="nfTextDim">#FF9A9A9A</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:alertDialogTheme">@style/Theme.NightlyFox.Dialog.Dark</item>
+        <item name="android:buttonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:spinnerStyle">@style/Widget.NightlyFox.Spinner</item>
+    </style>
+    <style name="Theme.NightlyFox.Dialog.Dark" parent="Theme.NightlyFox.Dialog">
+        <item name="android:colorAccent">#FFC8CDD7</item>
+        <item name="android:colorControlNormal">#FF9A9A9A</item>
+        <item name="android:colorControlActivated">#FFC8CDD7</item>
+        <item name="android:colorBackground">#FF121212</item>
+        <item name="android:textColorPrimary">#FFEDEDED</item>
+        <item name="android:textColorSecondary">#FF9A9A9A</item>
+        <item name="nfSurface">#FF121212</item>
+        <item name="nfSurfaceHi">#FF1E1E1E</item>
+        <item name="nfStroke">#FF303030</item>
+        <item name="nfAccent">#FFC8CDD7</item>
+        <item name="nfText">#FFEDEDED</item>
+        <item name="nfTextDim">#FF9A9A9A</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">@drawable/panel_surface</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:buttonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:spinnerStyle">@style/Widget.NightlyFox.Spinner</item>
+    </style>
+    <style name="Theme.NightlyFox.White" parent="Theme.NightlyFox">
+        <item name="android:colorAccent">#FF0070D1</item>
+        <item name="android:colorControlNormal">#FF5B6577</item>
+        <item name="android:colorControlActivated">#FF0070D1</item>
+        <item name="android:colorBackground">#FFF3F5F9</item>
+        <item name="android:textColorPrimary">#FF11151C</item>
+        <item name="android:textColorSecondary">#FF5B6577</item>
+        <item name="nfSurface">#FFFFFFFF</item>
+        <item name="nfSurfaceHi">#FFE8ECF3</item>
+        <item name="nfStroke">#FFD0D6E2</item>
+        <item name="nfAccent">#FF0070D1</item>
+        <item name="nfText">#FF11151C</item>
+        <item name="nfTextDim">#FF5B6577</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#FFF3F5F9</item>
+        <item name="android:alertDialogTheme">@style/Theme.NightlyFox.Dialog.White</item>
+        <item name="android:buttonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:spinnerStyle">@style/Widget.NightlyFox.Spinner</item>
+    </style>
+    <style name="Theme.NightlyFox.Dialog.White" parent="Theme.NightlyFox.Dialog">
+        <item name="android:colorAccent">#FF0070D1</item>
+        <item name="android:colorControlNormal">#FF5B6577</item>
+        <item name="android:colorControlActivated">#FF0070D1</item>
+        <item name="android:colorBackground">#FFFFFFFF</item>
+        <item name="android:textColorPrimary">#FF11151C</item>
+        <item name="android:textColorSecondary">#FF5B6577</item>
+        <item name="nfSurface">#FFFFFFFF</item>
+        <item name="nfSurfaceHi">#FFE8ECF3</item>
+        <item name="nfStroke">#FFD0D6E2</item>
+        <item name="nfAccent">#FF0070D1</item>
+        <item name="nfText">#FF11151C</item>
+        <item name="nfTextDim">#FF5B6577</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">@drawable/panel_surface</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:buttonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:spinnerStyle">@style/Widget.NightlyFox.Spinner</item>
+    </style>
+    <style name="Theme.NightlyFox.Neon" parent="Theme.NightlyFox">
+        <item name="android:colorAccent">#FF00F0FF</item>
+        <item name="android:colorControlNormal">#FFAA9EDB</item>
+        <item name="android:colorControlActivated">#FF00F0FF</item>
+        <item name="android:colorBackground">#FF05010F</item>
+        <item name="android:textColorPrimary">#FFF6F1FF</item>
+        <item name="android:textColorSecondary">#FFAA9EDB</item>
+        <item name="nfSurface">#FF0F0830</item>
+        <item name="nfSurfaceHi">#FF1B1052</item>
+        <item name="nfStroke">#FF5230B8</item>
+        <item name="nfAccent">#FF00F0FF</item>
+        <item name="nfText">#FFF6F1FF</item>
+        <item name="nfTextDim">#FFAA9EDB</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">#FF05010F</item>
+        <item name="android:alertDialogTheme">@style/Theme.NightlyFox.Dialog.Neon</item>
+        <item name="android:buttonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:spinnerStyle">@style/Widget.NightlyFox.Spinner</item>
+    </style>
+    <style name="Theme.NightlyFox.Dialog.Neon" parent="Theme.NightlyFox.Dialog">
+        <item name="android:colorAccent">#FF00F0FF</item>
+        <item name="android:colorControlNormal">#FFAA9EDB</item>
+        <item name="android:colorControlActivated">#FF00F0FF</item>
+        <item name="android:colorBackground">#FF0F0830</item>
+        <item name="android:textColorPrimary">#FFF6F1FF</item>
+        <item name="android:textColorSecondary">#FFAA9EDB</item>
+        <item name="nfSurface">#FF0F0830</item>
+        <item name="nfSurfaceHi">#FF1B1052</item>
+        <item name="nfStroke">#FF5230B8</item>
+        <item name="nfAccent">#FF00F0FF</item>
+        <item name="nfText">#FFF6F1FF</item>
+        <item name="nfTextDim">#FFAA9EDB</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">@drawable/panel_surface</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:buttonStyle">@style/Widget.NightlyFox.Button</item>
+        <item name="android:spinnerStyle">@style/Widget.NightlyFox.Spinner</item>
     </style>
     <style name="Widget.NightlyFox.Button" parent="@android:style/Widget.Material.Button.Borderless">
         <item name="android:background">@drawable/button_surface</item>
-        <item name="android:textColor">#F3F5F9</item>
+        <item name="android:textColor">?attr/nfText</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">14sp</item>
         <item name="android:minHeight">42dp</item>
@@ -43,7 +183,6 @@
     </style>
     <style name="Widget.NightlyFox.Spinner" parent="@android:style/Widget.Material.Spinner">
         <item name="android:popupBackground">@drawable/panel_surface</item>
-        <item name="android:popupTheme">@style/Theme.NightlyFox.Dialog</item>
     </style>
     <style name="Theme.NightlyFox.Game" parent="Theme.NightlyFox">
         <item name="android:windowFullscreen">true</item>

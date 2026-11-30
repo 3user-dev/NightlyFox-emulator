@@ -1,12 +1,15 @@
 package com.nightlyfox.ps5.hud
 
+import com.nightlyfox.ps5.L
 import java.util.Locale
 
 /** Layout density of the in-game performance panel. Persisted as a stable string. */
-enum class HudMode(val label: String, val storageValue: String) {
-    FULL("Full", "full"),
-    COMPACT("Compact", "compact"),
-    MINIMAL("Minimal", "minimal");
+enum class HudMode(private val en: String, private val ru: String, val storageValue: String) {
+    FULL("Full", "Полный", "full"),
+    COMPACT("Compact", "Компактный", "compact"),
+    MINIMAL("Minimal", "Минимальный", "minimal");
+
+    val label: String get() = L.tr(en, ru)
 
     companion object {
         fun fromStorage(value: String?): HudMode =

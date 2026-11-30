@@ -28,6 +28,7 @@ class GpuDriverPanel(
     private val showMessage: (String) -> Unit,
     private val label: (String) -> TextView,
 ) {
+    private val systemLabel: String get() = L.tr("System driver", "Системный драйвер")
     val store = GpuDriverStore(activity.filesDir)
     private val current: TextView = label("")
     private var onDriversChanged: () -> Unit = {}
@@ -42,18 +43,18 @@ class GpuDriverPanel(
             addView(
                 LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    addView(button("Change") { chooseGlobal() },
+                    addView(button(L.tr("Change", "Изменить")) { chooseGlobal() },
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(button("Download") { openBrowser() },
+                    addView(button(L.tr("Download", "Скачать")) { openBrowser() },
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 },
             )
             addView(
                 LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    addView(button("Import Turnip ZIP") { openPicker() },
+                    addView(button(L.tr("Import Turnip ZIP", "Импорт Turnip ZIP")) { openPicker() },
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(button("Remove") { chooseToRemove() },
+                    addView(button(L.tr("Remove", "Удалить")) { chooseToRemove() },
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 },
             )
@@ -68,44 +69,44 @@ class GpuDriverPanel(
 
     /** Short label for a game row's driver button. */
     fun gameButtonText(gamePath: String): String {
-        val override = settings.gameGpuDriverOverride(gamePath) ?: return "Driver: global"
-        return "Driver: " + nameOf(override)
+        val override = settings.gameGpuDriverOverride(gamePath) ?: return L.tr("Driver: global", "Драйвер: общий")
+        return L.tr("Driver: ", "Драйвер: ") + nameOf(override)
     }
 
     /** Per-game override dialog: follow global, system driver, or one imported driver. */
     fun chooseForGame(game: GameEntry, onChosen: () -> Unit) {
         val drivers = store.list()
-        val labels = listOf("Use global (${nameOf(settings.gpuDriverId)})", SYSTEM_LABEL) + drivers.map { it.label }
+        val labels = listOf(L.tr("Use global (${nameOf(settings.gpuDriverId)})", "Как в общих (${nameOf(settings.gpuDriverId)})"), systemLabel) + drivers.map { it.label }
         val values = listOf<String?>(null, LauncherSettings.SYSTEM_DRIVER) + drivers.map { it.id }
         val checked = values.indexOf(settings.gameGpuDriverOverride(game.path)).coerceAtLeast(0)
         AlertDialog.Builder(activity)
-            .setTitle("GPU driver for ${game.title}")
+            .setTitle(L.tr("GPU driver for ${game.title}", "Драйвер GPU для ${game.title}"))
             .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
                 settings.setGameGpuDriverOverride(game.path, values[which])
                 dialog.dismiss()
                 onChosen()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(L.tr("Cancel", "Отмена"), null)
             .show()
     }
 
     /** Import a package picked with ACTION_OPEN_DOCUMENT; called from onActivityResult. */
     fun onPicked(uri: Uri) {
-        showMessage("Importing driver…")
+        showMessage(L.tr("Importing driver…", "Импорт драйвера…"))
         worker.execute {
             val result = try {
                 activity.contentResolver.openInputStream(uri)?.use(store::import)
-                    ?: DriverImportResult.Failure("Could not open the picked file.")
+                    ?: DriverImportResult.Failure(L.tr("Could not open the picked file.", "Не удалось открыть выбранный файл."))
             } catch (e: IOException) {
-                DriverImportResult.Failure("Could not open the picked file: ${e.message}")
+                DriverImportResult.Failure(L.tr("Could not open the picked file: ${e.message}", "Не удалось открыть выбранный файл: ${e.message}"))
             } catch (e: SecurityException) {
-                DriverImportResult.Failure("No permission to read the picked file.")
+                DriverImportResult.Failure(L.tr("No permission to read the picked file.", "Нет доступа к выбранному файлу."))
             }
             post(Runnable {
                 when (result) {
                     is DriverImportResult.Imported -> {
                         settings.gpuDriverId = result.driver.id
-                        showMessage("Imported ${result.driver.label}; it is now the global GPU driver.")
+                        showMessage(L.tr("Imported ${result.driver.label}; it is now the global GPU driver.", "Импортирован ${result.driver.label}; теперь это основной драйвер GPU."))
                     }
                     is DriverImportResult.Failure -> showMessage(result.message)
                 }
@@ -121,6 +122,9 @@ class GpuDriverPanel(
     @Volatile
     private var adrenoProbed = false
 
+    /** Detected Adreno model (e.g. 735); probes EGL once, so call off the main thread. */
+    fun detectedAdreno(): Int? = detectAdreno()
+
     private fun detectAdreno(): Int? {
         if (!adrenoProbed) {
             adrenoModel = AdrenoGpu.detectModel()
@@ -132,7 +136,7 @@ class GpuDriverPanel(
     private fun openBrowser() {
         DriverBrowserDialog(activity, store, ::detectAdreno) { driver, useNow ->
             if (useNow) settings.gpuDriverId = driver.id
-            showMessage(if (useNow) "Installed ${driver.label}; it is now the global GPU driver." else "Installed ${driver.label}.")
+            showMessage(if (useNow) L.tr("Installed ${driver.label}; it is now the global GPU driver.", "Установлен ${driver.label}; теперь это основной драйвер GPU.") else L.tr("Installed ${driver.label}.", "Установлен ${driver.label}."))
             refresh()
             onDriversChanged()
         }.show()
@@ -140,41 +144,41 @@ class GpuDriverPanel(
 
     private fun chooseGlobal() {
         val drivers = store.list()
-        val labels = listOf(SYSTEM_LABEL) + drivers.map { it.label }
+        val labels = listOf(systemLabel) + drivers.map { it.label }
         val values = listOf(LauncherSettings.SYSTEM_DRIVER) + drivers.map { it.id }
         val checked = values.indexOf(settings.gpuDriverId).coerceAtLeast(0)
         AlertDialog.Builder(activity)
-            .setTitle("GPU driver")
+            .setTitle(L.tr("GPU driver", "Драйвер GPU"))
             .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
                 settings.gpuDriverId = values[which]
                 dialog.dismiss()
                 refresh()
                 onDriversChanged()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(L.tr("Cancel", "Отмена"), null)
             .show()
     }
 
     private fun chooseToRemove() {
         val drivers = store.list()
         if (drivers.isEmpty()) {
-            showMessage("No imported GPU drivers.")
+            showMessage(L.tr("No imported GPU drivers.", "Импортированных драйверов нет."))
             return
         }
         AlertDialog.Builder(activity)
-            .setTitle("Remove GPU driver")
+            .setTitle(L.tr("Remove GPU driver", "Удалить драйвер GPU"))
             .setItems(drivers.map { it.label }.toTypedArray()) { _, which ->
                 val driver = drivers[which]
                 if (store.delete(driver.id)) {
                     if (settings.gpuDriverId == driver.id) settings.gpuDriverId = LauncherSettings.SYSTEM_DRIVER
-                    showMessage("Removed ${driver.label}.")
+                    showMessage(L.tr("Removed ${driver.label}.", "Удалён ${driver.label}."))
                 } else {
-                    showMessage("Could not remove ${driver.label}.")
+                    showMessage(L.tr("Could not remove ${driver.label}.", "Не удалось удалить ${driver.label}."))
                 }
                 refresh()
                 onDriversChanged()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(L.tr("Cancel", "Отмена"), null)
             .show()
     }
 
@@ -187,33 +191,30 @@ class GpuDriverPanel(
         try {
             activity.startActivityForResult(intent, REQUEST_PICK_DRIVER)
         } catch (e: ActivityNotFoundException) {
-            showMessage("No file picker is available on this device.")
+            showMessage(L.tr("No file picker is available on this device.", "На устройстве нет выбора файлов."))
         }
     }
 
     /** Re-reads the global choice, e.g. after the first-run default driver setup changed it. */
     fun refresh() {
-        current.text = "GPU driver: " + nameOf(settings.gpuDriverId)
+        current.text = L.tr("GPU driver: ", "Драйвер GPU: ") + nameOf(settings.gpuDriverId)
     }
 
     private fun nameOf(id: String): String =
-        if (id == LauncherSettings.SYSTEM_DRIVER) SYSTEM_LABEL else store.find(id)?.label ?: "$SYSTEM_LABEL (missing: $id)"
+        if (id == LauncherSettings.SYSTEM_DRIVER) systemLabel else store.find(id)?.label ?: "$systemLabel (missing: $id)"
 
     private fun button(text: String, onClick: () -> Unit) = Button(activity).apply {
         this.text = text
         isAllCaps = false
         textSize = 12f
-        setTextColor(android.graphics.Color.WHITE)
-        background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = activity.resources.displayMetrics.density * 11f
-            setColor(android.graphics.Color.rgb(0, 112, 209))
-            setStroke(1, android.graphics.Color.rgb(77, 163, 255))
-        }
+        setTextColor(NightTheme.ON_ACCENT)
+        background = NightTheme.rounded(
+            activity.resources.displayMetrics.density * 11f, NightTheme.ACCENT_DEEP, 1, NightTheme.ACCENT,
+        )
         setOnClickListener { onClick() }
     }
 
     companion object {
         const val REQUEST_PICK_DRIVER = 2
-        private const val SYSTEM_LABEL = "System driver"
     }
 }

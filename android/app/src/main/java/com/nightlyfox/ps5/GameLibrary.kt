@@ -20,6 +20,9 @@ data class GameEntry(
     val icon: File? = null,
 ) {
     val path: String get() = folder.absolutePath
+
+    /** A PS5/PS4 *.pkg installer file: listed in the library, but it has to be unpacked before it can run. */
+    val isPackage: Boolean get() = folder.isFile && folder.extension.equals(GameLibrary.PKG_EXTENSION, ignoreCase = true)
 }
 
 /** Details of what was actually searched, so an empty grid is not a silent failure. */
@@ -47,8 +50,10 @@ object GameLibrary {
     private const val MAX_PARAM_JSON_BYTES = 1024 * 1024
     const val ZARCHIVE_EXTENSION = "zar"
     const val EXFAT_EXTENSION = "exfat"
+    const val PKG_EXTENSION = "pkg"
     private val IMAGE_EXTENSIONS = setOf(ZARCHIVE_EXTENSION, EXFAT_EXTENSION)
     private val EXECUTABLE_EXTENSIONS = setOf("elf", "self")
+    private val LISTED_EXTENSIONS = IMAGE_EXTENSIONS + EXECUTABLE_EXTENSIONS + PKG_EXTENSION
     const val EBOOT = "eboot.bin"
     private const val MAX_SCANNED_DIRECTORIES = 4096
 
@@ -58,6 +63,7 @@ object GameLibrary {
         EXFAT_EXTENSION -> "exFAT image"
         "elf" -> "ELF executable"
         "self" -> "SELF executable"
+        PKG_EXTENSION -> "PKG package"
         else -> ""
     }
 
@@ -131,7 +137,7 @@ object GameLibrary {
         for (file in children) {
             if (!file.isFile) continue
             val ext = file.extension.lowercase()
-            if (ext in IMAGE_EXTENSIONS || ext in EXECUTABLE_EXTENSIONS) {
+            if (ext in LISTED_EXTENSIONS) {
                 state.games.add(GameEntry(folder = file, title = file.nameWithoutExtension))
             }
         }

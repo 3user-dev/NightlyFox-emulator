@@ -171,12 +171,15 @@ class TouchControllerView(
 
     private fun isPressed(control: OverlayControl): Boolean = touches.values.any { it.control == control }
 
-    private fun base(canvas: Canvas, box: ControlBox, pressed: Boolean, alpha: Int, round: Boolean) {
-        fill.color = if (pressed) PRESSED_FILL else IDLE_FILL
-        fill.alpha = alpha * (if (pressed) 3 else 2) / 3
-        stroke.color = Color.WHITE
+    /** Glass-style button body: dark translucent fill, ring in the button's own colour, tinted fill while pressed. */
+    private fun base(canvas: Canvas, box: ControlBox, pressed: Boolean, alpha: Int, round: Boolean, accent: Int = Color.WHITE) {
+        fill.color = if (pressed) accent else GLASS_FILL
+        fill.alpha = if (pressed) alpha * 2 / 5 else alpha * 3 / 5
+        stroke.color = accent
         stroke.alpha = alpha
-        stroke.strokeWidth = box.height * 0.04f
+        stroke.strokeWidth = box.height * 0.05f
+        stroke.strokeCap = Paint.Cap.ROUND
+        stroke.strokeJoin = Paint.Join.ROUND
         rect.set(box.left, box.top, box.right, box.bottom)
         if (round) {
             canvas.drawOval(rect, fill)
@@ -189,36 +192,35 @@ class TouchControllerView(
     }
 
     private fun drawFaceButton(canvas: Canvas, control: OverlayControl, box: ControlBox, pressed: Boolean, alpha: Int) {
-        base(canvas, box, pressed, alpha, round = true)
-        val r = box.width * 0.26f
+        val accent = when (control) {
+            OverlayControl.CROSS -> CROSS_COLOR
+            OverlayControl.CIRCLE -> CIRCLE_COLOR
+            OverlayControl.SQUARE -> SQUARE_COLOR
+            OverlayControl.TRIANGLE -> TRIANGLE_COLOR
+            else -> Color.WHITE
+        }
+        base(canvas, box, pressed, alpha, round = true, accent = accent)
+        val r = box.width * 0.24f
         val cx = box.centerX
         val cy = box.centerY
-        stroke.strokeWidth = box.width * 0.07f
+        stroke.strokeWidth = box.width * 0.085f
+        stroke.color = accent
         stroke.alpha = alpha
         when (control) {
             OverlayControl.CROSS -> {
-                stroke.color = CROSS_COLOR
-                stroke.alpha = alpha
                 canvas.drawLine(cx - r, cy - r, cx + r, cy + r, stroke)
                 canvas.drawLine(cx - r, cy + r, cx + r, cy - r, stroke)
             }
-            OverlayControl.CIRCLE -> {
-                stroke.color = CIRCLE_COLOR
-                stroke.alpha = alpha
-                canvas.drawCircle(cx, cy, r, stroke)
-            }
+            OverlayControl.CIRCLE -> canvas.drawCircle(cx, cy, r * 1.05f, stroke)
             OverlayControl.SQUARE -> {
-                stroke.color = SQUARE_COLOR
-                stroke.alpha = alpha
-                canvas.drawRect(cx - r * 0.85f, cy - r * 0.85f, cx + r * 0.85f, cy + r * 0.85f, stroke)
+                rect.set(cx - r * 0.9f, cy - r * 0.9f, cx + r * 0.9f, cy + r * 0.9f)
+                canvas.drawRoundRect(rect, r * 0.18f, r * 0.18f, stroke)
             }
             OverlayControl.TRIANGLE -> {
-                stroke.color = TRIANGLE_COLOR
-                stroke.alpha = alpha
                 path.reset()
-                path.moveTo(cx, cy - r)
-                path.lineTo(cx + r * 0.95f, cy + r * 0.7f)
-                path.lineTo(cx - r * 0.95f, cy + r * 0.7f)
+                path.moveTo(cx, cy - r * 1.05f)
+                path.lineTo(cx + r * 1.02f, cy + r * 0.72f)
+                path.lineTo(cx - r * 1.02f, cy + r * 0.72f)
                 path.close()
                 canvas.drawPath(path, stroke)
             }
@@ -227,7 +229,7 @@ class TouchControllerView(
     }
 
     private fun drawPill(canvas: Canvas, control: OverlayControl, box: ControlBox, pressed: Boolean, alpha: Int) {
-        base(canvas, box, pressed, alpha, round = false)
+        base(canvas, box, pressed, alpha, round = false, accent = PILL_ACCENT)
         label(canvas, control.label, box, alpha)
     }
 
@@ -248,13 +250,30 @@ class TouchControllerView(
         )
         stroke.color = Color.WHITE
         stroke.alpha = alpha
-        stroke.strokeWidth = box.height * 0.015f
+        stroke.strokeWidth = box.height * 0.02f
+        stroke.strokeCap = Paint.Cap.ROUND
+        stroke.strokeJoin = Paint.Join.ROUND
+        val a = third * 0.2f
         arms.forEach { (direction, arm) ->
             val pressed = direction in state.buttons
-            fill.color = if (pressed) PRESSED_FILL else IDLE_FILL
-            fill.alpha = alpha * (if (pressed) 3 else 2) / 3
-            canvas.drawRoundRect(arm, third * 0.15f, third * 0.15f, fill)
-            canvas.drawRoundRect(arm, third * 0.15f, third * 0.15f, stroke)
+            fill.color = if (pressed) Color.WHITE else GLASS_FILL
+            fill.alpha = alpha * (if (pressed) 2 else 3) / 5
+            canvas.drawRoundRect(arm, third * 0.22f, third * 0.22f, fill)
+            canvas.drawRoundRect(arm, third * 0.22f, third * 0.22f, stroke)
+            // Arrow head pointing outwards, so the pad reads as a D-pad even at low opacity.
+            val cx = arm.centerX()
+            val cy = arm.centerY()
+            path.reset()
+            when (direction) {
+                PadButton.UP -> { path.moveTo(cx, cy - a); path.lineTo(cx - a, cy + a * 0.8f); path.lineTo(cx + a, cy + a * 0.8f) }
+                PadButton.DOWN -> { path.moveTo(cx, cy + a); path.lineTo(cx - a, cy - a * 0.8f); path.lineTo(cx + a, cy - a * 0.8f) }
+                PadButton.LEFT -> { path.moveTo(cx - a, cy); path.lineTo(cx + a * 0.8f, cy - a); path.lineTo(cx + a * 0.8f, cy + a) }
+                else -> { path.moveTo(cx + a, cy); path.lineTo(cx - a * 0.8f, cy - a); path.lineTo(cx - a * 0.8f, cy + a) }
+            }
+            path.close()
+            fill.color = if (pressed) GLASS_FILL else Color.WHITE
+            fill.alpha = alpha * 4 / 5
+            canvas.drawPath(path, fill)
         }
     }
 
@@ -269,13 +288,15 @@ class TouchControllerView(
         canvas.drawCircle(box.centerX, box.centerY, radius, stroke)
         val touch = touches.values.lastOrNull { it.control == control }
         val (kx, ky) = touch?.let { PadGeometry.knobOffset(it.x - box.centerX, it.y - box.centerY, radius * 0.6f) } ?: (0f to 0f)
-        fill.color = if (touch != null) PRESSED_FILL else KNOB_FILL
+        fill.color = if (touch != null) Color.rgb(205, 212, 228) else KNOB_FILL
         fill.alpha = alpha
         canvas.drawCircle(box.centerX + kx, box.centerY + ky, radius * 0.4f, fill)
         canvas.drawCircle(box.centerX + kx, box.centerY + ky, radius * 0.4f, stroke)
     }
 
     private companion object {
+        val GLASS_FILL = Color.rgb(12, 14, 20)
+        val PILL_ACCENT = Color.rgb(205, 212, 228)
         val IDLE_FILL = Color.rgb(20, 20, 24)
         val PRESSED_FILL = Color.rgb(230, 230, 235)
         val KNOB_FILL = Color.rgb(60, 60, 68)

@@ -7,6 +7,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import com.nightlyfox.ps5.presets.GamePresets
+import com.nightlyfox.ps5.hud.FrameStats
 import com.nightlyfox.ps5.hud.HudMode
 import com.nightlyfox.ps5.presets.PresetLaunchArgs
 import org.libsdl.app.SDLActivity
@@ -18,6 +19,8 @@ import org.libsdl.app.SDLActivity
 class GameActivity : SDLActivity() {
 
     private var overlays: GameOverlays? = null
+    private val launcherSettings by lazy { LauncherSettings(this) }
+    private var launchCounted = false
     private var menuSwipeConsumed = false
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (overlays?.consumeMenuSwipe(event) == true) {
@@ -63,6 +66,12 @@ class GameActivity : SDLActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        L.lang = launcherSettings.language
+        NightTheme.apply(launcherSettings.theme)
+        // Marks "game running". Cleared on a clean exit (onDestroy); if it is still set when the launcher
+        // starts again, the process died, and the launcher offers a retry (see MainActivity).
+        launcherSettings.pendingLaunchPath = intent?.getStringExtra(LaunchArgs.EXTRA_GAME_PATH) ?: "(unknown)"
+        GameEnvironment.applyInputHints(launcherSettings.dualSenseNative)
         // Persist the last launch even if SDL or the native runtime aborts before opening its log.
         Diagnostics.saveLaunch(
             this,
@@ -112,6 +121,17 @@ class GameActivity : SDLActivity() {
     override fun onTitleChanged(title: CharSequence?, color: Int) {
         super.onTitleChanged(title, color)
         overlays?.onTitle(title)
+        // The first frame counter in the title proves the emulator really rendered something.
+        if (!launchCounted && FrameStats.fromTitle(title) != null) {
+            launchCounted = true
+            launcherSettings.successfulLaunches = launcherSettings.successfulLaunches + 1
+            launcherSettings.retriedPath = null
+        }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) launcherSettings.pendingLaunchPath = null
+        super.onDestroy()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

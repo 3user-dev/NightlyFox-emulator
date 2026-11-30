@@ -1,5 +1,7 @@
 package com.nightlyfox.ps5.input
 
+import com.nightlyfox.ps5.L
+
 import android.app.Activity
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -45,13 +47,13 @@ class ControllerEditor(
                 addView(status)
                 addView(button("−") { resize(-SCALE_STEP) })
                 addView(button("+") { resize(SCALE_STEP) })
-                addView(button("Hide/Show") { toggleVisible() })
-                addView(button("Opacity −") { opacity(-OPACITY_STEP) })
-                addView(button("Opacity +") { opacity(OPACITY_STEP) })
-                addView(button("Reset") { reset() })
-                if (gamePath != null) addView(button("Save for game") { save(gamePath) })
-                addView(button("Save default") { save(null) })
-                addView(button("Cancel") { cancel() })
+                addView(button(L.tr("Hide/Show", "Скрыть/Показать")) { toggleVisible() })
+                addView(button(L.tr("Opacity −", "Прозрачн. −")) { opacity(-OPACITY_STEP) })
+                addView(button(L.tr("Opacity +", "Прозрачн. +")) { opacity(OPACITY_STEP) })
+                addView(button(L.tr("Reset", "Сброс")) { reset() })
+                if (gamePath != null) addView(button(L.tr("Save for game", "Для игры")) { save(gamePath) })
+                addView(button(L.tr("Save default", "По умолчанию")) { save(null) })
+                addView(button(L.tr("Cancel", "Отмена")) { cancel() })
             },
         )
     }
@@ -76,7 +78,7 @@ class ControllerEditor(
     private fun toggleVisible() = editSelected { it.copy(visible = !it.visible) }
 
     private fun editSelected(change: (ControlPlacement) -> ControlPlacement) {
-        val control = overlay.selected ?: return updateStatus("Tap a control first.")
+        val control = overlay.selected ?: return updateStatus(L.tr("Tap a control first.", "Сначала коснитесь кнопки."))
         overlay.layout = overlay.layout.with(control, change(overlay.layout.placement(control)))
         updateStatus()
     }
@@ -88,13 +90,13 @@ class ControllerEditor(
 
     private fun reset() {
         overlay.layout = OverlayLayout.DEFAULT.withOpacity(overlay.layout.opacity)
-        updateStatus("Reset to the default layout (not saved yet).")
+        updateStatus(L.tr("Reset to the default layout (not saved yet).", "Сброшено к стандартной раскладке (ещё не сохранено)."))
     }
 
     private fun save(forGame: String?) {
         val ok = store.save(overlay.layout, forGame)
         close()
-        if (!ok) android.widget.Toast.makeText(activity, "Could not save the controller layout.", android.widget.Toast.LENGTH_LONG).show()
+        if (!ok) android.widget.Toast.makeText(activity, L.tr("Could not save the controller layout.", "Не удалось сохранить раскладку."), android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun cancel() {
@@ -113,7 +115,7 @@ class ControllerEditor(
         val selection = control?.let {
             val p = overlay.layout.placement(it)
             "${it.label} ${(p.scale * 100).toInt()}%${if (p.visible) "" else " (hidden)"}"
-        } ?: "Drag a control"
+        } ?: L.tr("Drag a control", "Перетащите кнопку")
         status.text = message ?: "$selection · opacity ${(overlay.layout.opacity * 100).toInt()}%"
     }
 

@@ -1,7 +1,7 @@
 # Android launcher: frontend features and provenance
 
 NightlyFox is GPL-2.0-only, so only GPL-2.0(-or-later), LGPL-2.1 and MIT/BSD code may be copied in.
-The launcher has no AndroidX/Compose dependency (keep it that way: the UI is plain platform views); ideas and code from the projects below were ported
+The launcher has no AndroidX/Compose dependency; ideas and code from the projects below were ported
 to platform views. Files that carry ported code name their source in a header comment.
 
 | Feature | Files | Reused from (license) |
@@ -9,7 +9,6 @@ to platform views. Files that carry ported code name their source in a header co
 | GPU driver browser | `drivers/` (`GitHubReleases`, `DriverCatalog`, `GitHubReleaseSource`, `DriverAdvisor`, `DriverDownloader`, `DriverBrowserDialog`) | Flow of RPCSX-UI-Android `ui/drivers/GpuDriversScreen.kt` + `utils/DriversFetcher.kt` (GPL-2.0); recommendations from research/frontends.md |
 | Touch controller | `input/` (`PadState`, `PadGeometry`, `OverlayLayout`, `OverlayProfileStore`, `OverlayGeometry`, `GamepadBridge`, `TouchControllerView`, `ControllerEditor`), `org/libsdl/app/NightlyFoxVirtualPad.java` | D-pad thirds rule and stick circle-to-square projection from Dolphin's InputOverlay via Vita3K (GPL-2.0-or-later); normalised global/per-game layouts after Vita3K `OverlayLayout`/`OverlayStore` (GPL-2.0); editor flow after RPCSX `OverlayEditActivity` (GPL-2.0) |
 | Library grid + per-game settings | `library/` (`ParamSfo`, `GameSettings`, `CoverLoader`, `GameGridAdapter`, `GameSettingsDialog`), `GameLibrary.readEntry` | Layout of Vita3K `AppsListScreen` / RPCSX `GamesScreen` (GPL-2.0); per-game env editor after Eden (GPL-3.0, design only) |
-| Portrait launcher + Search | `MainActivity` (bottom navigation Games / Search / Settings, settings as a list of sections), `library/GameSearch` (title/title-id search, Recently Played / Recently Added filters), `LauncherSettings.lastPlayed` | Navigation and screen layout after Eden / Yuzu Android (GPL-3.0, design only; no code copied) |
 | Performance HUD | `hud/` (`HudSources`, `HudFormatter`, `PerformanceHud`) | Own implementation; GameNative's HUD (GPL-3.0) as design reference only |
 
 ## How input reaches the emulator

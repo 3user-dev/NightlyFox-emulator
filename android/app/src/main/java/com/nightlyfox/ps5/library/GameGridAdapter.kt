@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.nightlyfox.ps5.GameEntry
 import com.nightlyfox.ps5.GameLibrary
+import com.nightlyfox.ps5.L
 import com.nightlyfox.ps5.NightTheme
 
 /** PS5-home style game tiles: square cover, title underneath, gear in the corner. Tap = play, long-press = settings. */
@@ -35,7 +36,7 @@ class GameGridAdapter(
 
     private class Holder(
         val cover: ImageView, val placeholder: TextView, val title: TextView,
-        val subtitle: TextView, val gear: TextView,
+        val subtitle: TextView, val gear: TextView, val badge: TextView,
     )
 
     override fun getCount() = games.size
@@ -47,7 +48,9 @@ class GameGridAdapter(
         val h = view.tag as Holder
         val game = getItem(position)
         h.title.text = game.title
-        h.subtitle.text = game.titleId ?: if (game.folder.isFile) GameLibrary.imageLabel(game.folder) else "PS5 game"
+        h.subtitle.text = game.titleId
+            ?: if (game.folder.isFile) GameLibrary.imageLabel(game.folder) else L.tr("PS5 game", "Игра PS5")
+        h.badge.visibility = if (game.isPackage) View.VISIBLE else View.GONE
         h.placeholder.text = game.title.split(' ', '-', '_').filter { it.isNotEmpty() }
             .take(2).joinToString("") { it.take(1).uppercase() }
         h.placeholder.visibility = View.GONE
@@ -74,10 +77,16 @@ class GameGridAdapter(
             gravity = Gravity.CENTER
             setBackgroundColor(NightTheme.SURFACE_HI)
         }
-        val gear = text("⚙", 18f, Color.WHITE).apply {
+        val gear = text("⋮", 20f, Color.WHITE).apply {
             gravity = Gravity.CENTER
             background = NightTheme.rounded(18.dp.toFloat(), Color.argb(150, 0, 0, 0))
-            contentDescription = "Game settings"
+            contentDescription = L.tr("Game settings", "Настройки игры")
+        }
+        val badge = text("PKG", 10f, Color.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(8.dp, 2.dp, 8.dp, 2.dp)
+            background = NightTheme.rounded(8.dp.toFloat(), NightTheme.ACCENT_DEEP)
+            visibility = View.GONE
         }
         val coverFrame = FrameLayout(context).apply {
             background = NightTheme.rounded(12.dp.toFloat(), NightTheme.SURFACE_HI)
@@ -87,6 +96,9 @@ class GameGridAdapter(
             addView(placeholder, FrameLayout.LayoutParams(-1, -1))
             addView(gear, FrameLayout.LayoutParams(36.dp, 36.dp, Gravity.TOP or Gravity.END).apply {
                 setMargins(0, 6.dp, 6.dp, 0)
+            })
+            addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
+                setMargins(6.dp, 0, 0, 6.dp)
             })
         }
         val name = text("", 13f, NightTheme.TEXT, bold = true, lines = 2)
@@ -102,7 +114,7 @@ class GameGridAdapter(
             addView(coverFrame, LinearLayout.LayoutParams(-1, coverPx))
             addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8.dp })
             addView(sub, LinearLayout.LayoutParams(-1, -2))
-            tag = Holder(cover, placeholder, name, sub, gear)
+            tag = Holder(cover, placeholder, name, sub, gear, badge)
         }
     }
 }

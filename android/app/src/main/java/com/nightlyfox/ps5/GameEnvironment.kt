@@ -15,6 +15,26 @@ object GameEnvironment {
     private const val TAG = "NightlyFoxEnv"
     private var appliedKeys: Set<String> = emptySet()
 
+    /**
+     * SDL reads its joystick hints from the environment of the same name. Native HID mode lets SDL talk to a
+     * DualSense directly (rumble, player LED, correct buttons over USB or Bluetooth); off falls back to
+     * Android's generic gamepad layer, which some firmware versions map incorrectly.
+     */
+    fun applyInputHints(dualSenseNative: Boolean) {
+        val value = if (dualSenseNative) "1" else "0"
+        listOf(
+            "SDL_JOYSTICK_HIDAPI_PS5" to value,
+            "SDL_JOYSTICK_HIDAPI_PS5_RUMBLE" to value,
+            "SDL_JOYSTICK_HIDAPI_PS5_PLAYER_LED" to value,
+        ).forEach { (key, v) ->
+            try {
+                Os.setenv(key, v, true)
+            } catch (e: ErrnoException) {
+                Log.w(TAG, "setenv $key failed", e)
+            }
+        }
+    }
+
     fun apply(lines: Array<String>?) {
         val vars = EnvVars.parse(lines?.joinToString("\n").orEmpty()).vars
         val (unset, set) = EnvVars.plan(appliedKeys, vars)
