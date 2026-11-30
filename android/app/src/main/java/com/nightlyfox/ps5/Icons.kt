@@ -11,7 +11,7 @@ import android.graphics.drawable.Drawable
 /** Simple line icons drawn with Canvas (no vector files to parse), tinted with [color]. */
 class IconDrawable(private val kind: Kind, var color: Int) : Drawable() {
 
-    enum class Kind { GAMES, SEARCH, SETTINGS, ADD, REFRESH, BACK, FOLDER, CHEVRON, CLOSE, DISPLAY, CHIP, HUD, SHIELD, INFO, GLOBE }
+    enum class Kind { GAMES, SEARCH, SETTINGS, ADD, REFRESH, BACK, FOLDER, CHEVRON, CLOSE, DISPLAY, CHIP, HUD, SHIELD, INFO, GLOBE, BOLT }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -133,6 +133,17 @@ class IconDrawable(private val kind: Kind, var color: Int) : Drawable() {
                 canvas.drawLine(12f, 11f, 12f, 16.5f, paint)
                 paint.style = Paint.Style.FILL
                 canvas.drawCircle(12f, 7.8f, 1.2f, paint)
+            }
+            Kind.BOLT -> {
+                path.reset()
+                path.moveTo(13.5f, 2.5f)
+                path.lineTo(5.5f, 13.5f)
+                path.lineTo(11.5f, 13.5f)
+                path.lineTo(10.5f, 21.5f)
+                path.lineTo(18.5f, 10.5f)
+                path.lineTo(12.5f, 10.5f)
+                path.close()
+                canvas.drawPath(path, paint)
             }
             Kind.GLOBE -> {
                 canvas.drawCircle(12f, 12f, 9f, paint)

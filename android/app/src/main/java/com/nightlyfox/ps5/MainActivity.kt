@@ -39,7 +39,6 @@ import android.widget.TextView
 import com.nightlyfox.ps5.hud.HudMode
 import com.nightlyfox.ps5.input.OverlayProfileStore
 import com.nightlyfox.ps5.library.CoverLoader
-import com.nightlyfox.ps5.library.EnvVar
 import com.nightlyfox.ps5.library.GameGridAdapter
 import com.nightlyfox.ps5.library.GameSettingsDialog
 import com.nightlyfox.ps5.presets.GamePresets
@@ -86,6 +85,7 @@ class MainActivity : Activity() {
     private val settingsSubpages = linkedMapOf<String, Pair<String, View>>()
     private var currentTab = TAB_GAMES
     private var openSettingsKey: String? = null
+    private var messageAction: (() -> Unit)? = null
 
     private var allGames: List<GameEntry> = emptyList()
     private var searchQuery = ""
@@ -177,6 +177,42 @@ class MainActivity : Activity() {
                 }
             }
         }
+        maybeHintTurnip()
+    }
+
+    /** Adreno 7xx on the stock driver: point at Turnip once, because that is the usual cure for crashes and artifacts. */
+    private fun maybeHintTurnip() {
+        worker.execute {
+            val model = try { drivers.detectedAdreno() } catch (e: Exception) { null }
+            mainHandler.post {
+                if (isFinishing || model == null || model !in 700..799) return@post
+                if (settings.gpuDriverId != LauncherSettings.SYSTEM_DRIVER || drivers.store.list().isNotEmpty()) return@post
+                showHint(
+                    L.tr(
+                        "Your GPU (Adreno $model) uses the stock system driver, which often crashes emulators. Tap to install a Turnip driver.",
+                        "Ваш GPU (Adreno $model) работает на системном драйвере, из-за которого эмуляторы часто вылетают. Нажмите, чтобы установить Turnip.",
+                    ),
+                ) {
+                    showTab(TAB_SETTINGS)
+                    openSettings("driver")
+                }
+            }
+        }
+    }
+
+    private fun lastLogMentions(needle: String): Boolean = try {
+        val log = File(filesDir, "logs/session.log")
+        if (!log.isFile) {
+            false
+        } else {
+            val bytes = log.inputStream().use { input ->
+                input.skip((log.length() - 16384).coerceAtLeast(0))
+                input.readBytes()
+            }
+            String(bytes, Charsets.UTF_8).contains(needle)
+        }
+    } catch (e: Exception) {
+        false
     }
 
     /**
@@ -190,6 +226,27 @@ class MainActivity : Activity() {
         val file = File(path)
         if (!file.exists()) return
         val game = if (file.isFile) GameEntry(file, file.nameWithoutExtension) else GameLibrary.readEntry(file)
+        val shaderFailure = lastLogMentions("vkCreateGraphicsPipelines failed")
+        if (shaderFailure) {
+            AlertDialog.Builder(this)
+                .setTitle(L.tr("The GPU driver rejected a shader", "GPU-драйвер отклонил шейдер"))
+                .setMessage(
+                    L.tr(
+                        "${game.title} stopped because the graphics driver could not build a pipeline. This is typical for the stock Qualcomm driver. " +
+                            "Install a Turnip driver (Settings → GPU driver → Download), then try the Stability performance mode.",
+                        "${game.title} остановилась: графический драйвер не смог собрать пайплайн. Для штатного драйвера Qualcomm это типичная проблема. " +
+                            "Установите драйвер Turnip (Настройки → Драйвер GPU → Скачать), затем попробуйте режим производительности «Стабильность».",
+                    ),
+                )
+                .setPositiveButton(L.tr("GPU driver", "Драйвер GPU")) { _, _ ->
+                    showTab(TAB_SETTINGS)
+                    openSettings("driver")
+                }
+                .setNeutralButton(L.tr("Retry", "Повторить")) { _, _ -> launch(game) }
+                .setNegativeButton(L.tr("Close", "Закрыть"), null)
+                .show()
+            return
+        }
         if (settings.successfulLaunches == 0 && settings.autoRetryFirstLaunch && settings.retriedPath != path) {
             settings.retriedPath = path
             showMessage(
@@ -205,10 +262,10 @@ class MainActivity : Activity() {
             .setTitle(L.tr("The game closed unexpectedly", "Игра неожиданно закрылась"))
             .setMessage(
                 L.tr(
-                    "${game.title} stopped without exiting normally. You can try again, or turn on Stability mode " +
-                        "(Settings → Stability) and export diagnostics so the cause can be found.",
+                    "${game.title} stopped without exiting normally. You can try again, or choose the Stability performance mode " +
+                        "(Settings → Performance mode) and export diagnostics so the cause can be found.",
                     "${game.title} завершилась аварийно. Попробуйте ещё раз или включите режим стабильности " +
-                        "(Настройки → Стабильность) и экспортируйте диагностику, чтобы найти причину.",
+                        "(Настройки → Режим производительности) и экспортируйте диагностику, чтобы найти причину.",
                 ),
             )
             .setPositiveButton(L.tr("Retry", "Повторить")) { _, _ -> launch(game) }
@@ -266,6 +323,7 @@ class MainActivity : Activity() {
             setPadding(16.dp, 4.dp, 16.dp, 4.dp)
             setBackgroundColor(NightTheme.SURFACE)
             visibility = View.GONE
+            setOnClickListener { messageAction?.invoke() }
         }
 
         tabPages += buildGamesPage()
@@ -502,6 +560,8 @@ class MainActivity : Activity() {
         }
         category("general", IconDrawable.Kind.SETTINGS, L.tr("General", "Общие"),
             L.tr("Language, theme, games folder", "Язык, тема, папка с играми"), buildGeneralPage())
+        category("profile", IconDrawable.Kind.BOLT, L.tr("Performance mode", "Режим производительности"),
+            L.tr("Stability, balance, performance, maximum", "Стабильность, баланс, производительность, максимум"), buildProfilePage())
         category("graphics", IconDrawable.Kind.DISPLAY, L.tr("Graphics", "Графика"),
             L.tr("Resolution, render scale, GPU clock", "Разрешение, масштаб рендера, частота GPU"), buildGraphicsPage())
         category("driver", IconDrawable.Kind.CHIP, L.tr("GPU driver", "Драйвер GPU"),
@@ -635,6 +695,7 @@ class MainActivity : Activity() {
             panel(L.tr("OUTPUT RESOLUTION", "РАЗРЕШЕНИЕ ВЫВОДА"),
                 L.tr("Low gives more FPS and a cooler phone. High is sharper but needs a strong GPU.",
                     "Низкое — больше FPS и меньше нагрев. Высокое — чётче, но нужен мощный GPU."),
+                label(L.tr("Applies when Performance mode is set to Custom.", "Действует, когда режим производительности — «Свой»."), sizeSp = 12f, secondary = true),
                 resolution),
             panel(L.tr("RENDER SCALE", "МАСШТАБ РЕНДЕРА"),
                 L.tr("Internal resolution of the game's frame buffers. Lower values are faster.",
@@ -642,6 +703,31 @@ class MainActivity : Activity() {
                 scale),
             panel(L.tr("PERFORMANCE", "ПРОИЗВОДИТЕЛЬНОСТЬ"), L.tr("System-wide GPU tweak.", "Настройка частоты GPU."),
                 toggle(GameSettingsDialog.GPU_TURBO_LABEL, settings.gpuTurbo) { settings.gpuTurbo = it }),
+        )
+    }
+
+    private fun buildProfilePage(): View {
+        val info = label(settings.profile.description, sizeSp = 12f, secondary = true)
+        val profiles = radioGroup(
+            PerformanceProfile.entries.map { it.storageValue to it.label }, settings.profile.storageValue,
+        ) { value ->
+            val chosen = PerformanceProfile.fromStorage(value)
+            settings.profile = chosen
+            info.text = chosen.description
+        }
+        return scrollPage(
+            panel(L.tr("PERFORMANCE MODE", "РЕЖИМ ПРОИЗВОДИТЕЛЬНОСТИ"),
+                L.tr("One tap sets resolution, render scale, GPU clock, shader threads, memory budget and CPU idle behaviour.",
+                    "Одним нажатием задаёт разрешение, масштаб рендера, частоту GPU, потоки шейдеров, бюджет памяти и поведение CPU в простое."),
+                profiles, info),
+            panel(L.tr("FPS LIMIT", "ЛИМИТ FPS"),
+                L.tr("Halves the work for the CPU and GPU and cuts heat. Some games run slower in logic at 30 FPS. The Stability mode turns it on by itself.",
+                    "Вдвое снижает работу CPU и GPU и нагрев. В некоторых играх логика замедляется при 30 FPS. Режим «Стабильность» включает его сам."),
+                toggle(L.tr("Limit games to 30 FPS", "Ограничить игры до 30 FPS"), settings.limit30Fps) { settings.limit30Fps = it }),
+            panel(L.tr("LOWER RAM, CPU AND GPU LOAD", "МЕНЬШЕ НАГРУЗКИ НА RAM, CPU И GPU"),
+                L.tr("• RAM: smaller GPU memory budget and upload buffer in Stability and Balanced.\n• CPU: fewer shader threads and longer sleeps for idle game threads.\n• GPU: lower render scale, no max clock, optional 30 FPS cap.\nAlso close other apps before playing: the system keeps most of the RAM busy.",
+                    "• RAM: меньший бюджет памяти GPU и буфер загрузки в режимах «Стабильность» и «Баланс».\n• CPU: меньше потоков шейдеров и длиннее сон простаивающих игровых потоков.\n• GPU: ниже масштаб рендера, без макс. частоты, по желанию лимит 30 FPS.\nТакже закройте другие приложения перед игрой: система держит большую часть RAM занятой."),
+                ),
         )
     }
 
@@ -728,17 +814,13 @@ class MainActivity : Activity() {
     }
 
     private fun buildStabilityPage(): View = scrollPage(
-        panel(L.tr("STABILITY MODE", "РЕЖИМ СТАБИЛЬНОСТИ"),
-            L.tr("Runs games at 75% render scale, turns off the max GPU clock and forces Turnip sysmem rendering. Slower, but it removes most flicker, artifacts and heat-related stutter.",
-                "Запускает игры с масштабом рендера 75%, отключает максимальную частоту GPU и включает sysmem-рендеринг Turnip. Медленнее, но убирает большую часть мерцаний, артефактов и лагов от перегрева."),
-            toggle(L.tr("Stability mode", "Режим стабильности"), settings.stabilityMode) { settings.stabilityMode = it }),
         panel(L.tr("CRASH ON FIRST LAUNCH", "ВЫЛЕТ ПРИ ПЕРВОМ ЗАПУСКЕ"),
             L.tr("If the very first launch after installing ends in a crash, the game is started again automatically once. Later crashes show a dialog with Retry and diagnostics.",
                 "Если самый первый запуск после установки завершается вылетом, игра один раз автоматически запускается снова. Позже при вылете появится окно с повтором и диагностикой."),
             toggle(L.tr("Retry the first launch automatically", "Автоповтор первого запуска"), settings.autoRetryFirstLaunch) { settings.autoRetryFirstLaunch = it }),
         panel(L.tr("TIPS", "СОВЕТЫ"),
-            L.tr("1) Install a Turnip build recommended for your GPU (Settings → GPU driver).\n2) Try Stability mode.\n3) Lower the resolution or render scale.\n4) After a crash, export diagnostics and send them with the game name.",
-                "1) Установите сборку Turnip, рекомендованную для вашего GPU (Настройки → Драйвер GPU).\n2) Попробуйте режим стабильности.\n3) Снизьте разрешение или масштаб рендера.\n4) После вылета экспортируйте диагностику и отправьте её вместе с названием игры."),
+            L.tr("1) Install a Turnip build recommended for your GPU (Settings → GPU driver).\n2) Choose the Stability performance mode.\n3) Lower the resolution or render scale.\n4) After a crash, export diagnostics and send them with the game name.",
+                "1) Установите сборку Turnip, рекомендованную для вашего GPU (Настройки → Драйвер GPU).\n2) Выберите режим производительности «Стабильность».\n3) Снизьте разрешение или масштаб рендера.\n4) После вылета экспортируйте диагностику и отправьте её вместе с названием игры."),
             actionButton(L.tr("Export diagnostics (ZIP)", "Экспорт диагностики (ZIP)")) { openLogExport() }),
     )
 
@@ -990,26 +1072,20 @@ class MainActivity : Activity() {
             showMessage(L.tr("Preparing the graphics driver… the game will start in a moment.", "Подготавливаю графический драйвер… игра запустится через мгновение."))
             return
         }
+        val profile = settings.profile
         val options = LaunchOptions.resolve(
-            globalResolution = settings.resolution,
+            globalResolution = profile.resolution ?: settings.resolution,
             globalHud = settings.hudEnabled,
             globalTouch = settings.touchControlsEnabled,
             game = settings.gameSettings(game.path),
-            globalRenderScale = settings.renderScale,
-            globalGpuTurbo = settings.gpuTurbo,
+            globalRenderScale = profile.renderScale ?: settings.renderScale,
+            globalGpuTurbo = profile.gpuTurbo ?: settings.gpuTurbo,
             globalHudMode = settings.hudMode,
         )
-        var renderScale = options.renderScale
-        var gpuTurbo = options.gpuTurbo
-        var env: List<EnvVar> = options.env
-        if (settings.stabilityMode) {
-            if (renderScale == RenderScale.NATIVE) renderScale = RenderScale.THREE_QUARTER
-            gpuTurbo = false
-            if (env.none { it.key == "TU_DEBUG" }) env = env + EnvVar("TU_DEBUG", "sysmem")
-        }
         val args = LaunchArgs.forGame(
-            game.path, options.resolution, drivers.driverDirFor(game.path), renderScale, gpuTurbo,
-        )
+            game.path, options.resolution, drivers.driverDirFor(game.path), options.renderScale, options.gpuTurbo,
+        ) + profile.extraArgs(settings.limit30Fps)
+        val env = profile.mergeEnv(options.env)
         startActivity(
             Intent(this, GameActivity::class.java)
                 .putExtra(LaunchArgs.EXTRA_GAME_ARGS, args)
@@ -1047,8 +1123,16 @@ class MainActivity : Activity() {
     }
 
     private fun showMessage(text: String) {
+        messageAction = null
         message.text = text
         message.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    /** A tappable hint in the message strip. */
+    private fun showHint(text: String, action: () -> Unit) {
+        message.text = text
+        message.visibility = View.VISIBLE
+        messageAction = action
     }
 
     private companion object {

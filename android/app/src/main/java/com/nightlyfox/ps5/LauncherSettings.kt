@@ -84,13 +84,15 @@ class LauncherSettings(context: Context) {
         get() = ThemeId.fromStorage(prefs.getString(KEY_THEME, null))
         set(value) { prefs.edit().putString(KEY_THEME, value.storageValue).apply() }
 
-    /**
-     * Stability mode: 75% render scale, no max GPU clock and Turnip sysmem rendering. Slower, but avoids
-     * most artifacts, flicker and thermal throttling on mid-power GPUs.
-     */
-    var stabilityMode: Boolean
-        get() = prefs.getBoolean(KEY_STABILITY, false)
-        set(value) { prefs.edit().putBoolean(KEY_STABILITY, value).apply() }
+    /** One-tap performance mode (see [PerformanceProfile]); Balanced until the person picks another. */
+    var profile: PerformanceProfile
+        get() = PerformanceProfile.fromStorage(prefs.getString(KEY_PROFILE, null))
+        set(value) { prefs.edit().putString(KEY_PROFILE, value.storageValue).apply() }
+
+    /** Cap games at 30 FPS (--vblank-frequency 30): about half the CPU/GPU work and much less heat. */
+    var limit30Fps: Boolean
+        get() = prefs.getBoolean(KEY_LIMIT_30, false)
+        set(value) { prefs.edit().putBoolean(KEY_LIMIT_30, value).apply() }
 
     /** Re-launch the game once, automatically, when the very first launch after install ends in a crash. */
     var autoRetryFirstLaunch: Boolean
@@ -161,7 +163,8 @@ class LauncherSettings(context: Context) {
         private const val KEY_GPU_TURBO = "gpu_turbo"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_THEME = "theme"
-        private const val KEY_STABILITY = "stability_mode"
+        private const val KEY_PROFILE = "performance_profile"
+        private const val KEY_LIMIT_30 = "limit_30_fps"
         private const val KEY_AUTO_RETRY = "auto_retry_first_launch"
         private const val KEY_SUCCESSFUL_LAUNCHES = "successful_launches"
         private const val KEY_PENDING_LAUNCH = "pending_launch"

@@ -1,4 +1,6 @@
 #include "common/assert.h"
+#include <chrono>
+#include <thread>
 #include "common/common.h"
 #include "common/emulatorConfig.h"
 #include "common/file.h"
@@ -795,6 +797,18 @@ void CreatePipelineInternal(GraphicContext& graphics, PipelineCache::Pipeline& p
 		                                       : Common::PerfStats::StallKind::PipelineCompile);
 		result = graphics.device.createGraphicsPipelines(driver_cache, 1, &pipeline_info, nullptr,
 		                                                 &pipeline.pipeline);
+		// The Qualcomm system driver sometimes answers ErrorUnknown when memory is tight or many shader
+		// workers compile at once. Give it two more chances (the second without the driver cache)
+		// before the failure is treated as fatal below.
+		for (int attempt = 1; attempt <= 2 && result != vk::Result::eSuccess; attempt++) {
+			LOGF("vkCreateGraphicsPipelines failed (%s), retry %d of 2\n", vk::to_string(result).c_str(),
+			     attempt);
+			std::this_thread::sleep_for(std::chrono::milliseconds(120 * attempt));
+			pipeline.pipeline = nullptr;
+			result = graphics.device.createGraphicsPipelines(
+			    attempt == 1 ? driver_cache : vk::PipelineCache {}, 1, &pipeline_info, nullptr,
+			    &pipeline.pipeline);
+		}
 	}
 	ShaderDump::RecordResult(dump_record, result);
 	if (capture_stats && result == vk::Result::eSuccess) {

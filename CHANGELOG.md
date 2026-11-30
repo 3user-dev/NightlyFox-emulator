@@ -1,5 +1,12 @@
 # NightlyFox changelog
 
+## 1.11
+- Performance modes: Stability, Balanced, Performance, Maximum and Custom (Settings → Performance mode). Each sets resolution,
+  render scale, GPU clock, shader threads, GPU memory budget, upload buffer and idle behaviour; optional 30 FPS cap.
+- GPU driver rejected a shader (stock Qualcomm driver): the pipeline creation is retried twice before the emulator gives up,
+  and the launcher explains the crash and links to the Turnip driver page. Adreno 7xx on the stock driver gets a hint to install Turnip.
+- Removed the old single "Stability mode" switch (replaced by the Stability performance mode).
+
 ## 1.10
 - Portrait launcher in the style of Yuzu/Eden: top bar, bottom bar (Games / Search / Settings), "+" button for the games folder,
   settings as a list of category pages. Games still run in landscape.
