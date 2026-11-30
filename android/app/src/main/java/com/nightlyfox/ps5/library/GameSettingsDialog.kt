@@ -15,6 +15,7 @@ import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import com.nightlyfox.ps5.GameEntry
+import com.nightlyfox.ps5.L
 import com.nightlyfox.ps5.LauncherSettings
 import com.nightlyfox.ps5.hud.HudMode
 import com.nightlyfox.ps5.RenderScale
