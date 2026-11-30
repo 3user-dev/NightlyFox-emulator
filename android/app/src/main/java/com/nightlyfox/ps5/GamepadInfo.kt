@@ -22,7 +22,7 @@ object GamepadInfo {
         else -> Family.OTHER
     }
 
-    fun connected(): List<Pad> = InputDevice.getDeviceIds().mapNotNull { id ->
+    fun connected(): List<Pad> = InputDevice.getDeviceIds().toList().mapNotNull { id ->
         val device = InputDevice.getDevice(id) ?: return@mapNotNull null
         val isPad = !device.isVirtual &&
             (device.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
