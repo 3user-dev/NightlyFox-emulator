@@ -23,9 +23,13 @@ import android.text.TextWatcher
 import android.util.Log
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.hardware.input.InputManager
+import android.text.format.Formatter
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
@@ -53,7 +57,7 @@ import java.util.concurrent.Executors
  */
 class MainActivity : Activity() {
 
-    private class NavItem(val root: LinearLayout, val icon: IconDrawable, val label: TextView)
+    private class NavItem(val root: LinearLayout, val icon: IconDrawable, val label: TextView, val pill: View, val iconView: ImageView)
 
     private lateinit var settings: LauncherSettings
     private lateinit var drivers: GpuDriverPanel
@@ -70,7 +74,6 @@ class MainActivity : Activity() {
     private lateinit var topBack: ImageView
     private lateinit var topLogo: ImageView
     private lateinit var topTitle: TextView
-    private lateinit var topRefresh: ImageView
     private lateinit var message: TextView
     private lateinit var scanStatus: TextView
     private lateinit var storageStatus: TextView
@@ -86,6 +89,33 @@ class MainActivity : Activity() {
     private var currentTab = TAB_GAMES
     private var openSettingsKey: String? = null
     private var messageAction: (() -> Unit)? = null
+
+    private lateinit var backdrop: PsBackdrop
+    private lateinit var pull: PullRefreshLayout
+    private lateinit var topBar: View
+    private lateinit var bottomBar: View
+    private lateinit var chipRow: View
+    private lateinit var chipMode: TextView
+    private lateinit var chipDriver: TextView
+    private lateinit var chipPad: TextView
+    private lateinit var heroCard: View
+    private lateinit var heroCover: ImageView
+    private lateinit var heroTitle: TextView
+    private lateinit var heroSub: TextView
+    private lateinit var libraryHeader: View
+    private lateinit var libraryCount: TextView
+    private lateinit var fab: ImageView
+    private lateinit var cacheInfo: TextView
+    private val settingsRows = mutableListOf<View>()
+    private var heroGame: GameEntry? = null
+    private var forcedProfile: PerformanceProfile? = null
+    private var splash: SplashView? = null
+    private val profileDb by lazy { GameProfileDb(this) }
+    private val inputListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = onPadsChanged()
+        override fun onInputDeviceRemoved(deviceId: Int) = onPadsChanged()
+        override fun onInputDeviceChanged(deviceId: Int) = onPadsChanged()
+    }
 
     private var allGames: List<GameEntry> = emptyList()
     private var searchQuery = ""
@@ -122,12 +152,82 @@ class MainActivity : Activity() {
             presets = GamePresets(this, settings),
             driverLabel = { drivers.gameButtonText(it.path) },
             chooseDriver = { game, done -> drivers.chooseForGame(game, done) },
+            recommended = { profileDb.recommended(it.titleId) },
         )
-        setContentView(buildUi())
+        val frame = FrameLayout(this).apply { addView(buildUi(), FrameLayout.LayoutParams(-1, -1)) }
+        setContentView(frame)
+        val showSplash = savedInstanceState == null && !splashShown && intent?.hasExtra(RelaunchExtras.PATH) != true
+        if (showSplash) {
+            splashShown = true
+            val view = SplashView(this) {
+                splash?.let { frame.removeView(it) }
+                splash = null
+                playEntrance()
+            }
+            splash = view
+            frame.addView(view, FrameLayout.LayoutParams(-1, -1))
+            view.start()
+        } else {
+            playEntrance()
+        }
         applyDefaultGpuDriver()
         window.decorView.post {
             requestInitialStorageAccess()
             checkPreviousCrash()
+            handleRelaunch(intent)
+        }
+    }
+
+    /** Staggered entrance of the bars, the header chips, the hero card and the game tiles. */
+    private fun playEntrance() {
+        Fx.enter(topBar, 0L, -18f, 520L)
+        Fx.enter(bottomBar, 120L, 28f, 520L)
+        val header = mutableListOf(chipRow)
+        if (heroCard.visibility == View.VISIBLE) header += heroCard
+        header += libraryHeader
+        Fx.stagger(header, 180L, 70L, 20f)
+        Fx.popIn(fab, 520L)
+        grid.replay()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleRelaunch(intent)
+    }
+
+    /** The in-game "restart in another mode" action comes back here: start the same game again after a short pause. */
+    private fun handleRelaunch(intent: Intent?) {
+        val path = intent?.getStringExtra(RelaunchExtras.PATH) ?: return
+        intent.removeExtra(RelaunchExtras.PATH)
+        val file = File(path)
+        if (!file.exists()) return
+        val profile = PerformanceProfile.fromStorage(intent.getStringExtra(RelaunchExtras.PROFILE))
+        val game = if (file.isFile) GameEntry(file, file.nameWithoutExtension) else GameLibrary.readEntry(file)
+        forcedProfile = profile
+        showMessage(
+            L.tr("Restarting ${game.title} in ${profile.label} mode…", "Перезапускаю ${game.title} в режиме «${profile.label}»…"),
+        )
+        mainHandler.postDelayed({ if (!isFinishing) launch(game) }, 1500L)
+    }
+
+    private fun onPadsChanged() {
+        mainHandler.post {
+            if (isFinishing) return@post
+            updateChips()
+            if (currentTab == TAB_SETTINGS && openSettingsKey == "controllers") refreshControllers()
+        }
+    }
+
+    private fun updateChips() {
+        chipMode.text = "⚡  " + settings.profile.label
+        val driver = drivers.store.find(settings.gpuDriverId)?.label ?: L.tr("System driver", "Системный драйвер")
+        chipDriver.text = "GPU  ·  " + if (driver.length > 22) driver.take(21) + "…" else driver
+        val pads = GamepadInfo.connected()
+        chipPad.text = when {
+            pads.any { it.family == GamepadInfo.Family.DUALSENSE } -> "DualSense  ✓"
+            pads.isNotEmpty() -> L.tr("Gamepad connected", "Геймпад подключён")
+            else -> L.tr("Touch controls", "Сенсорное управление")
         }
     }
 
@@ -274,8 +374,21 @@ class MainActivity : Activity() {
             .show()
     }
 
+    override fun onPause() {
+        backdrop.setRunning(false)
+        try {
+            getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(inputListener)
+        } catch (e: Exception) {
+            Log.w("NightlyFox", "unregister input listener failed", e)
+        }
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        backdrop.setRunning(true)
+        getSystemService(InputManager::class.java)?.registerInputDeviceListener(inputListener, mainHandler)
+        updateChips()
         refreshStorageState()
         if (Environment.isExternalStorageManager()) {
             ensureDefaultGamesFolder()
@@ -326,10 +439,15 @@ class MainActivity : Activity() {
             setOnClickListener { messageAction?.invoke() }
         }
 
+        cacheInfo = label("", sizeSp = 12f, secondary = true)
+        backdrop = PsBackdrop(this)
         tabPages += buildGamesPage()
         tabPages += buildSearchPage()
         tabPages += buildSettingsHost()
+        topBar = buildTopBar()
+        bottomBar = buildBottomBar()
         val pages = FrameLayout(this).apply {
+            addView(backdrop, FrameLayout.LayoutParams(-1, -1))
             tabPages.forEach { addView(it, FrameLayout.LayoutParams(-1, -1)) }
         }
         val root = LinearLayout(this).apply {
@@ -341,10 +459,10 @@ class MainActivity : Activity() {
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 insets
             }
-            addView(buildTopBar(), LinearLayout.LayoutParams(-1, -2))
+            addView(topBar, LinearLayout.LayoutParams(-1, -2))
             addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(message, LinearLayout.LayoutParams(-1, -2))
-            addView(buildBottomBar(), LinearLayout.LayoutParams(-1, -2))
+            addView(bottomBar, LinearLayout.LayoutParams(-1, -2))
         }
         showTab(TAB_GAMES)
         return root
@@ -368,7 +486,6 @@ class MainActivity : Activity() {
             contentDescription = "NightlyFox"
         }
         topTitle = label("", sizeSp = 20f, bold = true).apply { setPadding(10.dp, 0, 0, 0) }
-        topRefresh = iconButton(IconDrawable.Kind.REFRESH, L.tr("Refresh", "Обновить")) { onScanRequested() }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -377,7 +494,6 @@ class MainActivity : Activity() {
             addView(topBack, LinearLayout.LayoutParams(44.dp, 44.dp))
             addView(topLogo, LinearLayout.LayoutParams(34.dp, 34.dp).apply { marginStart = 6.dp })
             addView(topTitle, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(topRefresh, LinearLayout.LayoutParams(44.dp, 44.dp))
         }
     }
 
@@ -396,45 +512,92 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                     setPadding(0, 2.dp, 0, 0)
                 }
+                val pill = View(context).apply {
+                    background = NightTheme.rounded(
+                        16.dp.toFloat(),
+                        Color.argb(52, Color.red(NightTheme.ACCENT), Color.green(NightTheme.ACCENT), Color.blue(NightTheme.ACCENT)),
+                    )
+                    alpha = 0f
+                    scaleX = 0.5f
+                }
+                val iconView = ImageView(context).apply { setImageDrawable(icon) }
+                val iconHolder = FrameLayout(context).apply {
+                    addView(pill, FrameLayout.LayoutParams(60.dp, 32.dp, Gravity.CENTER))
+                    addView(iconView, FrameLayout.LayoutParams(26.dp, 26.dp, Gravity.CENTER))
+                }
                 val item = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     isFocusable = true
                     setPadding(0, 8.dp, 0, 8.dp)
-                    addView(ImageView(context).apply { setImageDrawable(icon) }, LinearLayout.LayoutParams(26.dp, 26.dp))
+                    addView(iconHolder, LinearLayout.LayoutParams(60.dp, 32.dp))
                     addView(text, LinearLayout.LayoutParams(-2, -2))
                     setOnClickListener { showTab(index) }
                 }
-                navItems += NavItem(item, icon, text)
+                navItems += NavItem(item, icon, text, pill, iconView)
                 addView(item, LinearLayout.LayoutParams(0, -2, 1f))
             }
         }
     }
 
     private fun showTab(index: Int) {
+        val previous = currentTab
         currentTab = index
-        tabPages.forEachIndexed { position, page -> page.visibility = if (position == index) View.VISIBLE else View.GONE }
+        val incoming = tabPages[index]
+        val outgoing = tabPages[previous]
+        if (previous != index && outgoing.visibility == View.VISIBLE) {
+            val shift = 36.dp.toFloat() * (if (index > previous) 1 else -1)
+            outgoing.animate().cancel()
+            outgoing.animate().alpha(0f).translationX(-shift).setDuration(150).setInterpolator(Fx.soft).withEndAction {
+                if (tabPages.indexOf(outgoing) != currentTab) outgoing.visibility = View.GONE
+                outgoing.alpha = 1f
+                outgoing.translationX = 0f
+            }.start()
+            incoming.animate().cancel()
+            incoming.visibility = View.VISIBLE
+            incoming.alpha = 0f
+            incoming.translationX = shift
+            incoming.animate().alpha(1f).translationX(0f).setStartDelay(70).setDuration(320).setInterpolator(Fx.smooth).start()
+        } else {
+            tabPages.forEachIndexed { position, page -> page.visibility = if (position == index) View.VISIBLE else View.GONE }
+        }
         navItems.forEachIndexed { position, item ->
             val selected = position == index
             item.icon.color = if (selected) NightTheme.ACCENT else NightTheme.TEXT_DIM
             item.icon.invalidateSelf()
             item.label.setTextColor(if (selected) NightTheme.ACCENT else NightTheme.TEXT_DIM)
             item.label.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+            item.pill.animate().alpha(if (selected) 1f else 0f).scaleX(if (selected) 1f else 0.5f).setDuration(260).setInterpolator(Fx.pop).start()
+            if (selected) {
+                item.iconView.animate().cancel()
+                item.iconView.scaleX = 0.8f
+                item.iconView.scaleY = 0.8f
+                item.iconView.animate().scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(Fx.pop).start()
+            }
         }
         updateChrome()
+        if (index == TAB_GAMES) updateChips()
+        if (index == TAB_SETTINGS && openSettingsKey == null) Fx.stagger(settingsRows, 90L, 45L, 18f)
     }
 
     private fun updateChrome() {
         val inSubpage = currentTab == TAB_SETTINGS && openSettingsKey != null
         topBack.visibility = if (inSubpage) View.VISIBLE else View.GONE
         topLogo.visibility = if (inSubpage) View.GONE else View.VISIBLE
-        topTitle.text = when {
+        val title = when {
             inSubpage -> settingsSubpages[openSettingsKey]?.first.orEmpty()
             currentTab == TAB_GAMES -> L.tr("Games", "Игры")
             currentTab == TAB_SEARCH -> L.tr("Search", "Поиск")
             else -> L.tr("Settings", "Настройки")
         }
-        topRefresh.visibility = if (currentTab == TAB_GAMES) View.VISIBLE else View.GONE
+        if (topTitle.text.toString() != title) {
+            topTitle.animate().cancel()
+            topTitle.animate().alpha(0f).translationY(-6.dp.toFloat()).setDuration(90).withEndAction {
+                topTitle.text = title
+                topTitle.translationY = 6.dp.toFloat()
+                topTitle.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(Fx.smooth).start()
+            }.start()
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -452,8 +615,95 @@ class MainActivity : Activity() {
         selector = ColorDrawable(Color.TRANSPARENT)
     }
 
+    private fun chip(color: Int, onClick: () -> Unit): TextView = TextView(this).apply {
+        textSize = 11f
+        setTextColor(NightTheme.TEXT)
+        setPadding(12.dp, 7.dp, 12.dp, 7.dp)
+        background = NightTheme.rounded(
+            18.dp.toFloat(),
+            Color.argb(34, Color.red(color), Color.green(color), Color.blue(color)),
+            1.dp,
+            Color.argb(170, Color.red(color), Color.green(color), Color.blue(color)),
+        )
+        isFocusable = true
+        Fx.pressable(this)
+        setOnClickListener { onClick() }
+    }
+
+    private fun buildHero(): View {
+        heroCover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = NightTheme.rounded(14.dp.toFloat(), NightTheme.SURFACE_HI)
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
+        }
+        heroTitle = label("", sizeSp = 17f, bold = true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        heroSub = label("", sizeSp = 11f, secondary = true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val caption = label(L.tr("CONTINUE PLAYING", "ПРОДОЛЖИТЬ ИГРУ"), sizeSp = 10f, bold = true).apply {
+            setTextColor(NightTheme.ACCENT)
+            letterSpacing = 0.12f
+        }
+        val play = actionButton("▶  " + L.tr("Play", "Играть"), primary = true) { heroGame?.let { launch(it) } }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            isFocusable = true
+            setPadding(12.dp, 12.dp, 12.dp, 12.dp)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.argb(130, Color.red(NightTheme.ACCENT_DEEP), Color.green(NightTheme.ACCENT_DEEP), Color.blue(NightTheme.ACCENT_DEEP)),
+                    NightTheme.SURFACE,
+                ),
+            ).apply {
+                cornerRadius = 20.dp.toFloat()
+                setStroke(1.dp, NightTheme.STROKE)
+            }
+            addView(heroCover, LinearLayout.LayoutParams(76.dp, 76.dp))
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(caption)
+                    addView(heroTitle)
+                    addView(heroSub)
+                },
+                LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    marginStart = 14.dp
+                    marginEnd = 8.dp
+                },
+            )
+            addView(play)
+            Fx.pressable(this, 0.98f)
+            setOnClickListener { heroGame?.let { launch(it) } }
+        }
+    }
+
+    private fun updateHero() {
+        val last = settings.lastPlayedPath
+        val game = allGames.firstOrNull { it.path == last && !it.isPackage }
+        heroGame = game
+        if (game == null) {
+            heroCard.visibility = View.GONE
+            return
+        }
+        heroTitle.text = game.title
+        heroSub.text = game.titleId ?: ""
+        covers.load(game.icon, heroCover) { }
+        if (heroCard.visibility != View.VISIBLE) {
+            heroCard.visibility = View.VISIBLE
+            if (splash == null) Fx.enter(heroCard, 0L, 18f, 420L)
+        }
+    }
+
     private fun buildGamesPage(): View {
-        scanStatus = label(L.tr("Looking for games…", "Ищу игры…"), sizeSp = 12f, secondary = true).apply {
+        scanStatus = label(L.tr("Looking for games…", "Ищу игры…"), sizeSp = 11f, secondary = true).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -474,24 +724,57 @@ class MainActivity : Activity() {
             secondary = true,
         ).apply { gravity = Gravity.CENTER }
         val list = gameGrid(grid)
+        val listFrame = FrameLayout(this).apply {
+            addView(list, FrameLayout.LayoutParams(-1, -1))
+            addView(empty, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+            list.emptyView = empty
+        }
+        // Swipe down at the top, or up past the end, refreshes the library.
+        pull = PullRefreshLayout(this, listFrame, list) { onScanRequested() }
+
+        chipMode = chip(Fx.PS_COLORS[0]) { showTab(TAB_SETTINGS); openSettings("profile") }
+        chipDriver = chip(Fx.PS_COLORS[3]) { showTab(TAB_SETTINGS); openSettings("driver") }
+        chipPad = chip(Fx.PS_COLORS[2]) { showTab(TAB_SETTINGS); openSettings("controllers") }
+        chipRow = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(chipMode)
+                addView(chipDriver, LinearLayout.LayoutParams(-2, -2).apply { marginStart = 8.dp })
+                addView(chipPad, LinearLayout.LayoutParams(-2, -2).apply { marginStart = 8.dp })
+            })
+        }
+        heroCard = buildHero()
+        libraryCount = label("0", sizeSp = 11f, bold = true).apply {
+            setTextColor(NightTheme.ON_ACCENT)
+            gravity = Gravity.CENTER
+            setPadding(10.dp, 2.dp, 10.dp, 2.dp)
+            background = NightTheme.rounded(11.dp.toFloat(), NightTheme.ACCENT_DEEP)
+        }
+        libraryHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label(L.tr("Library", "Библиотека"), sizeSp = 18f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(libraryCount)
+        }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16.dp, 8.dp, 16.dp, 0)
             addView(scanStatus, LinearLayout.LayoutParams(-1, -2))
             addView(storageBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6.dp })
-            addView(FrameLayout(context).apply {
-                addView(list, FrameLayout.LayoutParams(-1, -1))
-                addView(empty, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
-                list.emptyView = empty
-            }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8.dp })
+            addView(chipRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8.dp })
+            addView(heroCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12.dp })
+            addView(libraryHeader, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 14.dp })
+            addView(pull, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 6.dp })
         }
-        val fab = ImageView(this).apply {
+        fab = ImageView(this).apply {
             setImageDrawable(IconDrawable(IconDrawable.Kind.ADD, NightTheme.ON_ACCENT))
             setPadding(16.dp, 16.dp, 16.dp, 16.dp)
             contentDescription = L.tr("Choose games folder", "Выбрать папку с играми")
             isFocusable = true
             elevation = 8.dp.toFloat()
             background = NightTheme.focusRing(28.dp.toFloat(), NightTheme.ACCENT_DEEP, 2.dp, 0)
+            Fx.pressable(this, 0.9f)
             setOnClickListener { openFolderPicker() }
         }
         return FrameLayout(this).apply {
@@ -552,28 +835,30 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(16.dp, 12.dp, 16.dp, 16.dp)
         }
-        fun category(key: String, kind: IconDrawable.Kind, title: String, subtitle: String, page: View) {
+        fun category(key: String, kind: IconDrawable.Kind, title: String, subtitle: String, page: View, tint: Int) {
             settingsSubpages[key] = title to page
-            rows.addView(categoryRow(kind, title, subtitle) { openSettings(key) }, LinearLayout.LayoutParams(-1, -2).apply {
+            val row = categoryRow(kind, title, subtitle, tint) { openSettings(key) }
+            settingsRows += row
+            rows.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = 8.dp
             })
         }
         category("general", IconDrawable.Kind.SETTINGS, L.tr("General", "Общие"),
-            L.tr("Language, theme, games folder", "Язык, тема, папка с играми"), buildGeneralPage())
+            L.tr("Language, theme, games folder", "Язык, тема, папка с играми"), buildGeneralPage(), Fx.PS_COLORS[0])
         category("profile", IconDrawable.Kind.BOLT, L.tr("Performance mode", "Режим производительности"),
-            L.tr("Stability, balance, performance, maximum", "Стабильность, баланс, производительность, максимум"), buildProfilePage())
+            L.tr("Stability, balance, performance, maximum", "Стабильность, баланс, производительность, максимум"), buildProfilePage(), Fx.PS_COLORS[1])
         category("graphics", IconDrawable.Kind.DISPLAY, L.tr("Graphics", "Графика"),
-            L.tr("Resolution, render scale, GPU clock", "Разрешение, масштаб рендера, частота GPU"), buildGraphicsPage())
+            L.tr("Resolution, render scale, GPU clock", "Разрешение, масштаб рендера, частота GPU"), buildGraphicsPage(), Fx.PS_COLORS[2])
         category("driver", IconDrawable.Kind.CHIP, L.tr("GPU driver", "Драйвер GPU"),
-            L.tr("Turnip drivers for your Adreno GPU", "Драйверы Turnip для вашего Adreno"), buildGpuPage())
+            L.tr("Turnip drivers for your Adreno GPU", "Драйверы Turnip для вашего Adreno"), buildGpuPage(), Fx.PS_COLORS[3])
         category("controllers", IconDrawable.Kind.GAMES, L.tr("Controllers", "Контроллеры"),
-            L.tr("DualSense, gamepads, on-screen controls", "DualSense, геймпады, экранное управление"), buildControllersPage())
+            L.tr("DualSense, gamepads, on-screen controls", "DualSense, геймпады, экранное управление"), buildControllersPage(), Fx.PS_COLORS[0])
         category("hud", IconDrawable.Kind.HUD, L.tr("Performance HUD", "HUD производительности"),
-            L.tr("FPS, load, temperature overlay", "FPS, нагрузка, температура"), buildHudPage())
+            L.tr("FPS, load, temperature overlay", "FPS, нагрузка, температура"), buildHudPage(), Fx.PS_COLORS[1])
         category("stability", IconDrawable.Kind.SHIELD, L.tr("Stability", "Стабильность"),
-            L.tr("Fixes for crashes and graphics glitches", "Против вылетов и графических багов"), buildStabilityPage())
+            L.tr("Fixes for crashes and graphics glitches", "Против вылетов и графических багов"), buildStabilityPage(), Fx.PS_COLORS[3])
         category("about", IconDrawable.Kind.INFO, L.tr("About", "О программе"),
-            "NightlyFox ${versionName()}", buildAboutPage())
+            "NightlyFox ${versionName()}", buildAboutPage(), Fx.PS_COLORS[2])
 
         settingsList = ScrollView(this).apply { addView(rows) }
         return FrameLayout(this).apply {
@@ -587,17 +872,53 @@ class MainActivity : Activity() {
 
     private fun openSettings(key: String?) {
         openSettingsKey = key
-        settingsList.visibility = if (key == null) View.VISIBLE else View.GONE
-        settingsSubpages.forEach { (pageKey, entry) -> entry.second.visibility = if (pageKey == key) View.VISIBLE else View.GONE }
+        val target: View = key?.let { settingsSubpages[it]?.second } ?: settingsList
+        val everyPage = listOf(settingsList) + settingsSubpages.values.map { it.second }
+        val shift = 40.dp.toFloat() * (if (key == null) -1 else 1)
+        everyPage.forEach { it.animate().cancel() }
+        everyPage.filter { it !== target && it.visibility == View.VISIBLE }.forEach { old ->
+            old.animate().alpha(0f).translationX(-shift).setDuration(150).setInterpolator(Fx.soft).withEndAction {
+                old.visibility = View.GONE
+                old.alpha = 1f
+                old.translationX = 0f
+            }.start()
+        }
+        everyPage.filter { it !== target && it.visibility != View.VISIBLE }.forEach { it.visibility = View.GONE }
+        if (target.visibility != View.VISIBLE) {
+            target.visibility = View.VISIBLE
+            target.alpha = 0f
+            target.translationX = shift
+            target.animate().alpha(1f).translationX(0f).setStartDelay(80).setDuration(300).setInterpolator(Fx.smooth).start()
+        } else {
+            target.alpha = 1f
+            target.translationX = 0f
+        }
+        if (key == null) Fx.stagger(settingsRows, 100L, 40L, 14f)
         if (key == "controllers") refreshControllers()
+        if (key == "stability") refreshCacheInfo()
         updateChrome()
     }
 
-    private fun categoryRow(kind: IconDrawable.Kind, title: String, subtitle: String, onClick: () -> Unit): View {
+    private fun refreshCacheInfo() {
+        worker.execute {
+            val bytes = ShaderCache.sizeBytes(this)
+            mainHandler.post {
+                if (isFinishing) return@post
+                val size = Formatter.formatShortFileSize(this, bytes)
+                cacheInfo.text = if (bytes <= 0L) {
+                    L.tr("No saved shaders found yet.", "Сохранённых шейдеров пока нет.")
+                } else {
+                    L.tr("Saved shader cache: $size", "Кеш шейдеров: $size")
+                }
+            }
+        }
+    }
+
+    private fun categoryRow(kind: IconDrawable.Kind, title: String, subtitle: String, tint: Int, onClick: () -> Unit): View {
         val badge = ImageView(this).apply {
-            setImageDrawable(IconDrawable(kind, NightTheme.ACCENT))
+            setImageDrawable(IconDrawable(kind, tint))
             setPadding(9.dp, 9.dp, 9.dp, 9.dp)
-            background = NightTheme.rounded(14.dp.toFloat(), NightTheme.SURFACE_HI)
+            background = NightTheme.rounded(14.dp.toFloat(), Color.argb(40, Color.red(tint), Color.green(tint), Color.blue(tint)), 1.dp, Color.argb(120, Color.red(tint), Color.green(tint), Color.blue(tint)))
         }
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -614,6 +935,7 @@ class MainActivity : Activity() {
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 14.dp })
             addView(ImageView(context).apply { setImageDrawable(IconDrawable(IconDrawable.Kind.CHEVRON, NightTheme.TEXT_DIM)) },
                 LinearLayout.LayoutParams(22.dp, 22.dp))
+            Fx.pressable(this)
             setOnClickListener { onClick() }
         }
     }
@@ -720,10 +1042,18 @@ class MainActivity : Activity() {
                 L.tr("One tap sets resolution, render scale, GPU clock, shader threads, memory budget and CPU idle behaviour.",
                     "Одним нажатием задаёт разрешение, масштаб рендера, частоту GPU, потоки шейдеров, бюджет памяти и поведение CPU в простое."),
                 profiles, info),
+            panel(L.tr("AUTOMATIC PROTECTION", "АВТОЗАЩИТА"),
+                L.tr("If the phone is already hot at launch, the game starts one tier lighter. While playing, Android is asked for sustained performance and told which emulator threads are the busiest.",
+                    "Если телефон уже горячий при запуске, игра стартует на ступень легче. Во время игры Android просят держать стабильную производительность и сообщают, какие потоки эмулятора самые загруженные."),
+                toggle(L.tr("Lower the mode when the device is hot", "Снижать режим, если устройство горячее"), settings.autoThermal) { settings.autoThermal = it },
+                toggle(L.tr("Sustained performance mode", "Режим стабильной производительности"), settings.sustainedPerformance) { settings.sustainedPerformance = it }),
             panel(L.tr("FPS LIMIT", "ЛИМИТ FPS"),
                 L.tr("Halves the work for the CPU and GPU and cuts heat. Some games run slower in logic at 30 FPS. The Stability mode turns it on by itself.",
                     "Вдвое снижает работу CPU и GPU и нагрев. В некоторых играх логика замедляется при 30 FPS. Режим «Стабильность» включает его сам."),
                 toggle(L.tr("Limit games to 30 FPS", "Ограничить игры до 30 FPS"), settings.limit30Fps) { settings.limit30Fps = it }),
+            panel(L.tr("PS5, PS5 SLIM AND PS5 PRO", "PS5, PS5 SLIM И PS5 PRO"),
+                L.tr("PS5 and PS5 Slim have the same GPU, so they give the same picture; Slim is tuned to run cooler. PS5 Pro only raises the rendering resolution: the emulator cannot switch on features that games offer only on the real PS5 Pro.",
+                    "У PS5 и PS5 Slim одинаковый GPU, поэтому картинка та же; Slim настроен на меньший нагрев. PS5 Pro лишь повышает разрешение рендера: эмулятор не включает функции, которые игры предлагают только на настоящей PS5 Pro.")),
             panel(L.tr("LOWER RAM, CPU AND GPU LOAD", "МЕНЬШЕ НАГРУЗКИ НА RAM, CPU И GPU"),
                 L.tr("• RAM: smaller GPU memory budget and upload buffer in Stability and Balanced.\n• CPU: fewer shader threads and longer sleeps for idle game threads.\n• GPU: lower render scale, no max clock, optional 30 FPS cap.\nAlso close other apps before playing: the system keeps most of the RAM busy.",
                     "• RAM: меньший бюджет памяти GPU и буфер загрузки в режимах «Стабильность» и «Баланс».\n• CPU: меньше потоков шейдеров и длиннее сон простаивающих игровых потоков.\n• GPU: ниже масштаб рендера, без макс. частоты, по желанию лимит 30 FPS.\nТакже закройте другие приложения перед игрой: система держит большую часть RAM занятой."),
@@ -818,6 +1148,19 @@ class MainActivity : Activity() {
             L.tr("If the very first launch after installing ends in a crash, the game is started again automatically once. Later crashes show a dialog with Retry and diagnostics.",
                 "Если самый первый запуск после установки завершается вылетом, игра один раз автоматически запускается снова. Позже при вылете появится окно с повтором и диагностикой."),
             toggle(L.tr("Retry the first launch automatically", "Автоповтор первого запуска"), settings.autoRetryFirstLaunch) { settings.autoRetryFirstLaunch = it }),
+        panel(L.tr("SHADER CACHE", "КЕШ ШЕЙДЕРОВ"),
+            L.tr("Compiled shaders are saved so the second launch of a game is smoother. Clear them if graphics break after a driver change.",
+                "Скомпилированные шейдеры сохраняются, поэтому второй запуск игры плавнее. Очистите их, если графика сломалась после смены драйвера."),
+            cacheInfo,
+            actionButton(L.tr("Clear shader cache", "Очистить кеш шейдеров")) {
+                worker.execute {
+                    val removed = ShaderCache.clear(this)
+                    mainHandler.post {
+                        showMessage(L.tr("Removed $removed cache files.", "Удалено файлов кеша: $removed."))
+                        refreshCacheInfo()
+                    }
+                }
+            }),
         panel(L.tr("TIPS", "СОВЕТЫ"),
             L.tr("1) Install a Turnip build recommended for your GPU (Settings → GPU driver).\n2) Choose the Stability performance mode.\n3) Lower the resolution or render scale.\n4) After a crash, export diagnostics and send them with the game name.",
                 "1) Установите сборку Turnip, рекомендованную для вашего GPU (Настройки → Драйвер GPU).\n2) Выберите режим производительности «Стабильность».\n3) Снизьте разрешение или масштаб рендера.\n4) После вылета экспортируйте диагностику и отправьте её вместе с названием игры."),
@@ -864,6 +1207,7 @@ class MainActivity : Activity() {
             background = NightTheme.focusRing(
                 12.dp.toFloat(), if (primary) NightTheme.ACCENT_DEEP else NightTheme.SURFACE_HI, 2.dp, 1.dp,
             )
+            Fx.pressable(this)
             setOnClickListener { action() }
         }
 
@@ -917,6 +1261,7 @@ class MainActivity : Activity() {
     private fun onScanRequested() {
         if (!Environment.isExternalStorageManager()) {
             showMessage(L.tr("Grant all-files access before scanning.", "Выдайте доступ ко всем файлам перед поиском."))
+            pull.finishRefresh()
             return
         }
         scanGames(settings.gamesRoot)
@@ -1019,6 +1364,9 @@ class MainActivity : Activity() {
         allGames = (result as? ScanResult.Found)?.games.orEmpty()
         grid.games = allGames
         applySearch()
+        libraryCount.text = allGames.size.toString()
+        updateHero()
+        pull.finishRefresh()
         when (result) {
             is ScanResult.Failure -> scanStatus.text = L.tr("Scan failed: ", "Ошибка поиска: ") + result.message
             is ScanResult.Found -> {
@@ -1072,7 +1420,23 @@ class MainActivity : Activity() {
             showMessage(L.tr("Preparing the graphics driver… the game will start in a moment.", "Подготавливаю графический драйвер… игра запустится через мгновение."))
             return
         }
-        val profile = settings.profile
+        val forced = forcedProfile
+        forcedProfile = null
+        val requested = forced ?: settings.gameSettings(game.path).profile ?: profileDb.recommended(game.titleId) ?: settings.profile
+        val profile = if (settings.autoThermal && forced == null) {
+            ThermalGovernor.adjust(requested, ThermalGovernor.read(this))
+        } else {
+            requested
+        }
+        if (profile != requested) {
+            showMessage(
+                L.tr(
+                    "The device is hot: starting in ${profile.label} mode instead of ${requested.label}.",
+                    "Устройство горячее: запускаю в режиме «${profile.label}» вместо «${requested.label}».",
+                ),
+            )
+        }
+        settings.lastPlayedPath = game.path
         val options = LaunchOptions.resolve(
             globalResolution = profile.resolution ?: settings.resolution,
             globalHud = settings.hudEnabled,
@@ -1091,6 +1455,8 @@ class MainActivity : Activity() {
                 .putExtra(LaunchArgs.EXTRA_GAME_ARGS, args)
                 .putExtra(LaunchArgs.EXTRA_GAME_PATH, game.path)
                 .putExtra(LaunchArgs.EXTRA_ENV, env.map { it.toString() }.toTypedArray())
+                .putExtra(PerformanceHints.EXTRA_TARGET_FPS, if (profile.limit30Fps || settings.limit30Fps) 30 else 60)
+                .putExtra(RelaunchExtras.PROFILE_EXTRA, profile.storageValue)
                 .putExtra(LaunchArgs.EXTRA_HUD, options.hud)
                 .putExtra(LaunchArgs.EXTRA_HUD_MODE, options.hudMode.storageValue)
                 .putExtra(LaunchArgs.EXTRA_TOUCH_CONTROLS, options.touchControls),
@@ -1141,5 +1507,6 @@ class MainActivity : Activity() {
         const val TAB_GAMES = 0
         const val TAB_SEARCH = 1
         const val TAB_SETTINGS = 2
+        var splashShown = false
     }
 }

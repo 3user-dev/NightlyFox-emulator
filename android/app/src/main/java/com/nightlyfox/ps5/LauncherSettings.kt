@@ -89,6 +89,21 @@ class LauncherSettings(context: Context) {
         get() = PerformanceProfile.fromStorage(prefs.getString(KEY_PROFILE, null))
         set(value) { prefs.edit().putString(KEY_PROFILE, value.storageValue).apply() }
 
+    /** Start games one performance tier lighter when the phone is already hot (see [ThermalGovernor]). */
+    var autoThermal: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_THERMAL, true)
+        set(value) { prefs.edit().putBoolean(KEY_AUTO_THERMAL, value).apply() }
+
+    /** Ask Android for sustained performance mode while a game runs (steadier clocks, less boost-and-throttle). */
+    var sustainedPerformance: Boolean
+        get() = prefs.getBoolean(KEY_SUSTAINED, true)
+        set(value) { prefs.edit().putBoolean(KEY_SUSTAINED, value).apply() }
+
+    /** Path of the game started most recently (shown as "Continue playing"). */
+    var lastPlayedPath: String?
+        get() = prefs.getString(KEY_LAST_PLAYED, null)
+        set(value) { prefs.edit().apply { if (value == null) remove(KEY_LAST_PLAYED) else putString(KEY_LAST_PLAYED, value) }.apply() }
+
     /** Cap games at 30 FPS (--vblank-frequency 30): about half the CPU/GPU work and much less heat. */
     var limit30Fps: Boolean
         get() = prefs.getBoolean(KEY_LIMIT_30, false)
@@ -165,6 +180,9 @@ class LauncherSettings(context: Context) {
         private const val KEY_THEME = "theme"
         private const val KEY_PROFILE = "performance_profile"
         private const val KEY_LIMIT_30 = "limit_30_fps"
+        private const val KEY_LAST_PLAYED = "last_played_path"
+        private const val KEY_AUTO_THERMAL = "auto_thermal"
+        private const val KEY_SUSTAINED = "sustained_performance"
         private const val KEY_AUTO_RETRY = "auto_retry_first_launch"
         private const val KEY_SUCCESSFUL_LAUNCHES = "successful_launches"
         private const val KEY_PENDING_LAUNCH = "pending_launch"

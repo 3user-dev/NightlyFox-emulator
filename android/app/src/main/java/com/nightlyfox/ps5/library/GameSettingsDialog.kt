@@ -18,6 +18,7 @@ import com.nightlyfox.ps5.GameEntry
 import com.nightlyfox.ps5.L
 import com.nightlyfox.ps5.LauncherSettings
 import com.nightlyfox.ps5.hud.HudMode
+import com.nightlyfox.ps5.PerformanceProfile
 import com.nightlyfox.ps5.RenderScale
 import com.nightlyfox.ps5.Resolution
 import com.nightlyfox.ps5.input.OverlayProfileStore
@@ -36,12 +37,21 @@ class GameSettingsDialog(
     private val presets: GamePresets,
     private val driverLabel: (GameEntry) -> String,
     private val chooseDriver: (GameEntry, () -> Unit) -> Unit,
+    private val recommended: (GameEntry) -> PerformanceProfile? = { null },
 ) {
     private val density = activity.resources.displayMetrics.density
     private val Int.dp: Int get() = (this * density).toInt()
 
     fun show(game: GameEntry) {
         val current = settings.gameSettings(game.path)
+        val recommendedProfile = recommended(game)
+        val profile = spinner(
+            listOf(
+                recommendedProfile?.let { L.tr("Recommended (${it.label})", "Рекомендуемый (${it.label})") }
+                    ?: L.tr("Global (${settings.profile.label})", "Общий (${settings.profile.label})"),
+            ) + PerformanceProfile.entries.map { it.label },
+        )
+        profile.setSelection(current.profile?.let { PerformanceProfile.entries.indexOf(it) + 1 } ?: 0)
         val resolution = spinner(listOf(L.tr("Global (${settings.resolution.label})", "Общее (${settings.resolution.label})")) + Resolution.entries.map { it.label })
         resolution.setSelection(current.resolution?.let { Resolution.entries.indexOf(it) + 1 } ?: 0)
         val renderScale = spinner(listOf(L.tr("Global (${settings.renderScale.label})", "Общее (${settings.renderScale.label})")) + RenderScale.entries.map { it.label })
@@ -70,7 +80,9 @@ class GameSettingsDialog(
             orientation = LinearLayout.VERTICAL
             setPadding(20.dp, 8.dp, 20.dp, 8.dp)
             addView(label(listOfNotNull(game.titleId, game.path).joinToString("\n"), secondary = true))
-            addView(label(L.tr("Resolution", "Разрешение"), bold = true))
+            addView(label(L.tr("Performance mode", "Режим производительности"), bold = true))
+            addView(profile)
+            addView(label(L.tr("Resolution (used in Custom mode)", "Разрешение (в режиме «Свой»)"), bold = true))
             addView(resolution)
             addView(label(L.tr("Render scale (internal resolution of frame-sized render targets)", "Масштаб рендера (внутреннее разрешение кадра)"), bold = true))
             addView(renderScale)
@@ -128,6 +140,7 @@ class GameSettingsDialog(
                         touchControls = touch.second(),
                         gpuTurbo = gpuTurbo.second(),
                         renderScale = renderScale.selectedItemPosition.takeIf { it > 0 }?.let { RenderScale.entries[it - 1] },
+                        profile = profile.selectedItemPosition.takeIf { it > 0 }?.let { PerformanceProfile.entries[it - 1] },
                     ),
                 )
                 if (titleId != null && presetSwitches.isNotEmpty()) {

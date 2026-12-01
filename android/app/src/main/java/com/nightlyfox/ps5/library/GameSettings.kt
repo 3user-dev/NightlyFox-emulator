@@ -1,5 +1,6 @@
 package com.nightlyfox.ps5.library
 
+import com.nightlyfox.ps5.PerformanceProfile
 import com.nightlyfox.ps5.RenderScale
 import com.nightlyfox.ps5.hud.HudMode
 import com.nightlyfox.ps5.Resolution
@@ -26,6 +27,7 @@ data class GameSettings(
     val touchControls: Boolean? = null,
     val renderScale: RenderScale? = null,
     val gpuTurbo: Boolean? = null,
+    val profile: PerformanceProfile? = null,
 ) {
     fun toJson(): String = JSONObject()
         .put("resolution", resolution?.storageValue ?: JSONObject.NULL)
@@ -35,6 +37,7 @@ data class GameSettings(
         .put("hudMode", hudMode?.storageValue ?: JSONObject.NULL)
         .put("touchControls", touchControls ?: JSONObject.NULL)
         .put("gpuTurbo", gpuTurbo ?: JSONObject.NULL)
+        .put("profile", profile?.storageValue ?: JSONObject.NULL)
         .toString()
 
     companion object {
@@ -53,6 +56,7 @@ data class GameSettings(
                     touchControls = obj.optionalBoolean("touchControls"),
                     renderScale = RenderScale.entries.firstOrNull { it.storageValue == obj.stringOr("renderScale") },
                     gpuTurbo = obj.optionalBoolean("gpuTurbo"),
+                    profile = PerformanceProfile.entries.firstOrNull { it.storageValue == obj.stringOr("profile") },
                 )
             } catch (e: JSONException) {
                 DEFAULT

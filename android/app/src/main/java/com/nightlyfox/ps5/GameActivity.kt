@@ -1,6 +1,9 @@
 package com.nightlyfox.ps5
 
+import android.content.Intent
 import android.os.Bundle
+import android.os.PowerManager
+import android.util.Log
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -20,6 +23,8 @@ class GameActivity : SDLActivity() {
 
     private var overlays: GameOverlays? = null
     private val launcherSettings by lazy { LauncherSettings(this) }
+    private var hints: PerformanceHints? = null
+    private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
     private var launchCounted = false
     private var menuSwipeConsumed = false
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -89,6 +94,37 @@ class GameActivity : SDLActivity() {
         super.onCreate(savedInstanceState)
         enterImmersiveMode()
         if (!mBrokenLibraries) installOverlays()
+        startRuntimeTuning()
+    }
+
+    /** Sustained-performance window, thread/frame-time hints for the scheduler and a thermal watch. */
+    private fun startRuntimeTuning() {
+        try {
+            window.setSustainedPerformanceMode(launcherSettings.sustainedPerformance)
+        } catch (e: Exception) {
+            Log.w("NightlyFoxTuning", "sustained performance mode unavailable", e)
+        }
+        hints = PerformanceHints(this, intent?.getIntExtra(PerformanceHints.EXTRA_TARGET_FPS, 60) ?: 60).also { it.start() }
+        val listener = PowerManager.OnThermalStatusChangedListener { status -> overlays?.onThermalStatus(status) }
+        thermalListener = listener
+        try {
+            getSystemService(PowerManager::class.java)?.addThermalStatusListener(mainExecutor, listener)
+        } catch (e: Exception) {
+            Log.w("NightlyFoxTuning", "thermal listener unavailable", e)
+        }
+    }
+
+    /** Leaves this game and asks the launcher to start it again in [profile]. */
+    private fun restartWithProfile(profile: PerformanceProfile) {
+        val path = intent?.getStringExtra(LaunchArgs.EXTRA_GAME_PATH) ?: return
+        launcherSettings.pendingLaunchPath = null
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(RelaunchExtras.PATH, path)
+                .putExtra(RelaunchExtras.PROFILE, profile.storageValue),
+        )
+        finish()
     }
 
     private fun installOverlays() {
@@ -99,6 +135,8 @@ class GameActivity : SDLActivity() {
             touchControls = launch.getBooleanExtra(LaunchArgs.EXTRA_TOUCH_CONTROLS, true),
             hud = launch.getBooleanExtra(LaunchArgs.EXTRA_HUD, false),
             hudMode = HudMode.fromStorage(launch.getStringExtra(LaunchArgs.EXTRA_HUD_MODE)),
+            currentProfile = PerformanceProfile.fromStorage(launch.getStringExtra(RelaunchExtras.PROFILE_EXTRA)),
+            onRestartWith = ::restartWithProfile,
         )
         addContentView(
             created.root,
@@ -121,6 +159,7 @@ class GameActivity : SDLActivity() {
     override fun onTitleChanged(title: CharSequence?, color: Int) {
         super.onTitleChanged(title, color)
         overlays?.onTitle(title)
+        FrameStats.fromTitle(title)?.let { hints?.reportFrame(it.fps) }
         // The first frame counter in the title proves the emulator really rendered something.
         if (!launchCounted && FrameStats.fromTitle(title) != null) {
             launchCounted = true
@@ -131,6 +170,10 @@ class GameActivity : SDLActivity() {
 
     override fun onDestroy() {
         if (isFinishing) launcherSettings.pendingLaunchPath = null
+        hints?.stop()
+        hints = null
+        thermalListener?.let { getSystemService(PowerManager::class.java)?.removeThermalStatusListener(it) }
+        thermalListener = null
         super.onDestroy()
     }
 

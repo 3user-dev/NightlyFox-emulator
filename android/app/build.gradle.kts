@@ -139,7 +139,7 @@ android {
         // CI passes -PnightlyfoxVersionCode=<run number> -PnightlyfoxVersionName=<release version> so every
         // published APK installs over the previous one.
         versionCode = providers.gradleProperty("nightlyfoxVersionCode").getOrElse("1").toInt()
-        versionName = providers.gradleProperty("nightlyfoxVersionName").getOrElse("1.11.0")
+        versionName = providers.gradleProperty("nightlyfoxVersionName").getOrElse("1.12.0")
 
         ndk {
             abiFilters += listOf("arm64-v8a")

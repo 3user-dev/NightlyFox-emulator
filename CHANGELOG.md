@@ -1,5 +1,17 @@
 # NightlyFox changelog
 
+## 1.12
+- PS5-style start-up animation, animated PlayStation-symbol background, animated tab and page transitions, animated tiles,
+  bottom bar with a sliding highlight, status chips (mode, GPU driver, controller), "Continue playing" card.
+- The library refreshes by swiping: pull down at the top or swipe up past the end (the refresh button is gone).
+- New touch controller: larger L3/R3, PS button (opens the game menu), Settings button (quick settings), DualSense-like
+  Options icon, glass buttons with press animation, detailed sticks and D-pad. The layout editor has size and opacity
+  sliders and snaps to the centre lines.
+- PS5, PS5 Slim and PS5 Pro presets; per-game performance mode; community recommendations (assets/game_profiles.json).
+- Automatic protection: one tier lighter when the phone is hot at launch, "restart in Stability mode" from the game menu
+  and from an overheating notice, sustained performance mode, Android performance hints for the busiest threads.
+- Shader worker threads can be kept on slower CPU cores (profile-controlled). Shader cache size and "clear" button.
+
 ## 1.11
 - Performance modes: Stability, Balanced, Performance, Maximum and Custom (Settings → Performance mode). Each sets resolution,
   render scale, GPU clock, shader threads, GPU memory budget, upload buffer and idle behaviour; optional 30 FPS cap.

@@ -7,6 +7,18 @@
 #include <pthread.h>
 #endif
 
+#if defined(__ANDROID__)
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#include <array>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <thread>
+#include <vector>
+#endif
+
 namespace Libs::Graphics {
 
 namespace {
@@ -24,6 +36,57 @@ void NameCurrentThread(uint32_t index) {
 	(void)name;
 #endif
 }
+
+#if defined(__ANDROID__)
+// KYTY_SHADER_CORES = "little" | "nonprime": keeps the shader workers off the fast CPU cores so the emulated
+// game threads and the renderer keep them. Cores are ranked by cpuinfo_max_freq; any failure leaves the
+// default scheduling untouched.
+void PinShaderWorkerToSlowerCores() {
+	const char* mode_text = std::getenv("KYTY_SHADER_CORES");
+	if (mode_text == nullptr || *mode_text == '\0') {
+		return;
+	}
+	static const std::array<unsigned long, 16> mask = [mode = std::string(mode_text)] {
+		std::array<unsigned long, 16> result {};
+		const unsigned cpu_count = std::min(std::thread::hardware_concurrency(), 128u);
+		std::vector<long> freq(cpu_count, 0);
+		long max_freq = 0;
+		long min_freq = 0;
+		for (unsigned cpu = 0; cpu < cpu_count; cpu++) {
+			const std::string path = "/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cpufreq/cpuinfo_max_freq";
+			if (FILE* file = std::fopen(path.c_str(), "r")) {
+				long value = 0;
+				if (std::fscanf(file, "%ld", &value) == 1) {
+					freq[cpu] = value;
+				}
+				std::fclose(file);
+			}
+			if (freq[cpu] > 0) {
+				max_freq = std::max(max_freq, freq[cpu]);
+				min_freq = (min_freq == 0) ? freq[cpu] : std::min(min_freq, freq[cpu]);
+			}
+		}
+		if (max_freq == 0 || min_freq == max_freq) {
+			return result; // unknown or uniform topology: do nothing
+		}
+		const bool little = (mode == "little");
+		for (unsigned cpu = 0; cpu < cpu_count; cpu++) {
+			const bool selected = freq[cpu] > 0 && (little ? freq[cpu] == min_freq : freq[cpu] < max_freq);
+			if (selected) {
+				result[cpu / (8 * sizeof(unsigned long))] |= 1ul << (cpu % (8 * sizeof(unsigned long)));
+			}
+		}
+		return result;
+	}();
+	bool any = false;
+	for (const auto word: mask) {
+		any = any || word != 0;
+	}
+	if (any) {
+		(void)syscall(__NR_sched_setaffinity, 0, sizeof(mask), mask.data());
+	}
+}
+#endif
 
 } // namespace
 
@@ -155,6 +218,9 @@ uint32_t ShaderWorkerPool::DefaultThreadCount(uint32_t hardware_threads) {
 void ShaderWorkerPool::WorkerMain(uint32_t index) {
 	t_on_worker_thread = true;
 	NameCurrentThread(index);
+#if defined(__ANDROID__)
+	PinShaderWorkerToSlowerCores();
+#endif
 	for (;;) {
 		std::shared_ptr<Job> job;
 		{

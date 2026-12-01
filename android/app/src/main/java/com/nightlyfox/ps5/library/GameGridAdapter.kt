@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.nightlyfox.ps5.GameEntry
+import com.nightlyfox.ps5.Fx
 import com.nightlyfox.ps5.GameLibrary
 import com.nightlyfox.ps5.L
 import com.nightlyfox.ps5.NightTheme
@@ -28,8 +29,17 @@ class GameGridAdapter(
     private val onSettings: (GameEntry) -> Unit,
 ) : BaseAdapter() {
 
+    /** Bumped whenever a new list arrives so the tiles play their entrance animation once per list. */
+    private var generation = 0
+
     var games: List<GameEntry> = emptyList()
-        set(value) { field = value; notifyDataSetChanged() }
+        set(value) { field = value; generation++; notifyDataSetChanged() }
+
+    /** Plays the tile entrance animation again (after the start-up splash, for instance). */
+    fun replay() {
+        generation++
+        notifyDataSetChanged()
+    }
 
     private val density = context.resources.displayMetrics.density
     private val Int.dp: Int get() = (this * density).toInt()
@@ -37,6 +47,7 @@ class GameGridAdapter(
     private class Holder(
         val cover: ImageView, val placeholder: TextView, val title: TextView,
         val subtitle: TextView, val gear: TextView, val badge: TextView,
+        var shownGeneration: Int = -1,
     )
 
     override fun getCount() = games.size
@@ -55,6 +66,10 @@ class GameGridAdapter(
             .take(2).joinToString("") { it.take(1).uppercase() }
         h.placeholder.visibility = View.GONE
         covers.load(game.icon, h.cover) { h.placeholder.visibility = View.VISIBLE }
+        if (h.shownGeneration != generation) {
+            h.shownGeneration = generation
+            Fx.enter(view, delayMs = minOf(position, 10) * 55L, riseDp = 28f, durationMs = 520L)
+        }
         view.setOnClickListener { onPlay(game) }
         view.setOnLongClickListener { onSettings(game); true }
         h.gear.setOnClickListener { onSettings(game) }
@@ -114,6 +129,10 @@ class GameGridAdapter(
             addView(coverFrame, LinearLayout.LayoutParams(-1, coverPx))
             addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8.dp })
             addView(sub, LinearLayout.LayoutParams(-1, -2))
+            Fx.pressable(this, 0.95f)
+            setOnFocusChangeListener { v, focused ->
+                v.animate().scaleX(if (focused) 1.05f else 1f).scaleY(if (focused) 1.05f else 1f).setDuration(160).start()
+            }
             tag = Holder(cover, placeholder, name, sub, gear, badge)
         }
     }

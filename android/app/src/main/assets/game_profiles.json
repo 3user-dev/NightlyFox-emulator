@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "_comment": "Community-tested recommendations: title ID -> performance mode. Modes: stability, balanced, performance, maximum, ps5_slim, ps5, ps5_pro.",
+  "games": {
+    "PPSA17221": {
+      "name": "Minecraft",
+      "profile": "stability",
+      "note": "26-30 FPS on POCO F6 (Snapdragon 8s Gen 3) with Turnip v27.0.0R3."
+    }
+  }
+}

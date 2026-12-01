@@ -8,7 +8,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /** How a control is drawn and how touches on it are interpreted. */
-enum class ControlKind { BUTTON, SHOULDER, TRIGGER, DPAD, STICK, PILL }
+enum class ControlKind { BUTTON, SHOULDER, TRIGGER, DPAD, STICK, PILL, ACTION }
 
 /**
  * Every on-screen control with its default centre (fractions of view width/height) and size
@@ -21,21 +21,25 @@ enum class OverlayControl(
     val defaultY: Float,
     val defaultSize: Float,
 ) {
-    DPAD(ControlKind.DPAD, "D-pad", 0.12f, 0.45f, 0.28f),
-    LEFT_STICK(ControlKind.STICK, "Left stick", 0.28f, 0.78f, 0.28f),
-    RIGHT_STICK(ControlKind.STICK, "Right stick", 0.71f, 0.78f, 0.28f),
-    TRIANGLE(ControlKind.BUTTON, "Triangle", 0.89f, 0.31f, 0.115f),
-    CROSS(ControlKind.BUTTON, "Cross", 0.89f, 0.59f, 0.115f),
-    SQUARE(ControlKind.BUTTON, "Square", 0.83f, 0.45f, 0.115f),
-    CIRCLE(ControlKind.BUTTON, "Circle", 0.95f, 0.45f, 0.115f),
+    DPAD(ControlKind.DPAD, "D-pad", 0.12f, 0.40f, 0.26f),
+    LEFT_STICK(ControlKind.STICK, "Left stick", 0.26f, 0.76f, 0.27f),
+    RIGHT_STICK(ControlKind.STICK, "Right stick", 0.74f, 0.76f, 0.27f),
+    TRIANGLE(ControlKind.BUTTON, "Triangle", 0.88f, 0.24f, 0.12f),
+    CROSS(ControlKind.BUTTON, "Cross", 0.88f, 0.52f, 0.12f),
+    SQUARE(ControlKind.BUTTON, "Square", 0.82f, 0.38f, 0.12f),
+    CIRCLE(ControlKind.BUTTON, "Circle", 0.94f, 0.38f, 0.12f),
     L1(ControlKind.SHOULDER, "L1", 0.17f, 0.08f, 0.10f),
     L2(ControlKind.TRIGGER, "L2", 0.06f, 0.08f, 0.10f),
     R1(ControlKind.SHOULDER, "R1", 0.83f, 0.08f, 0.10f),
     R2(ControlKind.TRIGGER, "R2", 0.94f, 0.08f, 0.10f),
-    L3(ControlKind.BUTTON, "L3", 0.43f, 0.93f, 0.08f),
-    R3(ControlKind.BUTTON, "R3", 0.57f, 0.93f, 0.08f),
-    OPTIONS(ControlKind.PILL, "OPTIONS", 0.66f, 0.07f, 0.08f),
-    TOUCHPAD(ControlKind.PILL, "TOUCH PAD", 0.50f, 0.07f, 0.08f),
+    L3(ControlKind.BUTTON, "L3", 0.07f, 0.80f, 0.10f),
+    R3(ControlKind.BUTTON, "R3", 0.93f, 0.80f, 0.10f),
+    OPTIONS(ControlKind.PILL, "OPTIONS", 0.66f, 0.08f, 0.08f),
+    TOUCHPAD(ControlKind.PILL, "TOUCH PAD", 0.50f, 0.08f, 0.08f),
+    /** Quick settings (overlay opacity, HUD, layout editor, restart in another performance mode). */
+    GEAR(ControlKind.ACTION, "Settings", 0.41f, 0.90f, 0.085f),
+    /** PS button: the emulator has no PS home screen, so it opens the NightlyFox game menu. */
+    PS(ControlKind.ACTION, "PS", 0.50f, 0.89f, 0.11f),
     ;
 
     /** The pad button this control presses (sticks/D-pad report through axes and directions). */

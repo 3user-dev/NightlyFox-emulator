@@ -12,11 +12,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
+import android.os.PowerManager
 import com.nightlyfox.ps5.hud.PerformanceHud
 import com.nightlyfox.ps5.hud.HudMode
 import com.nightlyfox.ps5.input.ControllerEditor
 import com.nightlyfox.ps5.input.GamepadBridge
+import com.nightlyfox.ps5.input.OverlayControl
+import com.nightlyfox.ps5.input.OverlayLayout
 import com.nightlyfox.ps5.input.OverlayProfileStore
 import com.nightlyfox.ps5.input.SdlPadSink
 import com.nightlyfox.ps5.input.TouchControllerView
@@ -34,13 +39,18 @@ class GameOverlays(
     touchControls: Boolean,
     hud: Boolean,
     hudMode: HudMode = HudMode.COMPACT,
+    private val currentProfile: PerformanceProfile = PerformanceProfile.DEFAULT,
+    private val onRestartWith: (PerformanceProfile) -> Unit = {},
 ) {
     private val density = activity.resources.displayMetrics.density
     private val Int.dp: Int get() = (this * density).toInt()
     private val bridge = GamepadBridge(SdlPadSink)
     private val store = OverlayProfileStore(File(activity.filesDir, OverlayProfileStore.DIRECTORY_NAME))
-    private val controller = TouchControllerView(activity) { bridge.update(it) }
-    private val editor = ControllerEditor(activity, controller, store, gamePath) { menuButton.visibility = View.VISIBLE }
+    private val controller = TouchControllerView(activity, onAction = { handleAction(it) }) { bridge.update(it) }
+    private val editor = ControllerEditor(activity, controller, store, gamePath) {
+        menuButton.visibility = if (controller.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+    }
+    private var bannerShown = false
     private val performanceHud = PerformanceHud(activity)
     private var hudWanted = hud
     private var mode = hudMode
@@ -59,6 +69,24 @@ class GameOverlays(
         setOnClickListener { showMenu(it) }
     }
 
+    /** Overheating notice: tap it to restart the game in the lightest performance mode. */
+    private val banner = TextView(activity).apply {
+        textSize = 13f
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+        setPadding(16.dp, 10.dp, 16.dp, 10.dp)
+        background = GradientDrawable().apply {
+            cornerRadius = 20.dp.toFloat()
+            setColor(Color.argb(235, 160, 50, 40))
+            setStroke(1.dp, Color.argb(200, 255, 170, 150))
+        }
+        visibility = View.GONE
+        setOnClickListener {
+            visibility = View.GONE
+            onRestartWith(PerformanceProfile.STABILITY)
+        }
+    }
+
     val root: View = FrameLayout(activity).apply {
         addView(controller, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // Top-left corner just below L2/L1: game titles and HUDs are usually centred at the top.
@@ -67,8 +95,9 @@ class GameOverlays(
             topMargin = (minOf(metrics.widthPixels, metrics.heightPixels) * HUD_TOP_FRACTION).toInt()
             leftMargin = 12.dp
         })
-        addView(editor.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = 8.dp
+        addView(editor.view, FrameLayout.LayoutParams(340.dp, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        addView(banner, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = 56.dp
         })
         addView(menuButton, FrameLayout.LayoutParams(40.dp, 40.dp, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = 6.dp
@@ -94,8 +123,104 @@ class GameOverlays(
 
     fun onTitle(title: CharSequence?) = performanceHud.onTitle(title)
 
+    /** PS opens the game menu; the gear opens quick settings. */
+    private fun handleAction(control: OverlayControl) {
+        when (control) {
+            OverlayControl.PS -> showMenu(menuButton)
+            OverlayControl.GEAR -> showQuickSettings()
+            else -> Unit
+        }
+    }
+
+    /** Called on the main thread when Android's thermal status changes. */
+    fun onThermalStatus(status: Int) {
+        if (status < PowerManager.THERMAL_STATUS_SEVERE || bannerShown || currentProfile == PerformanceProfile.STABILITY) return
+        bannerShown = true
+        banner.text = L.tr(
+            "The device is overheating. Tap to restart in Stability mode.",
+            "Устройство перегревается. Нажмите, чтобы перезапустить в режиме «Стабильность».",
+        )
+        banner.alpha = 0f
+        banner.visibility = View.VISIBLE
+        banner.animate().alpha(1f).setDuration(260).start()
+        banner.postDelayed({ banner.animate().alpha(0f).setDuration(300).withEndAction { banner.visibility = View.GONE }.start() }, 15_000L)
+    }
+
+    private fun showQuickSettings() {
+        controller.releaseAll()
+        val opacity = SeekBar(activity).apply {
+            max = 90
+            progress = (((controller.layout.opacity - OverlayLayout.MIN_OPACITY) / (1f - OverlayLayout.MIN_OPACITY)) * 90).toInt().coerceIn(0, 90)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) controller.layout = controller.layout.withOpacity(OverlayLayout.MIN_OPACITY + (1f - OverlayLayout.MIN_OPACITY) * progress / 90f)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        val hudSwitch = Switch(activity).apply {
+            text = L.tr("Performance HUD", "HUD производительности")
+            isChecked = hudWanted
+            setTextColor(NightTheme.TEXT)
+            setOnCheckedChangeListener { _, checked -> setHudVisible(checked) }
+        }
+        lateinit var dialog: AlertDialog
+        fun entry(title: String, onClick: () -> Unit) = TextView(activity).apply {
+            text = title
+            textSize = 14f
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(NightTheme.TEXT)
+            setPadding(14.dp, 0, 12.dp, 0)
+            background = NightTheme.rounded(12.dp.toFloat(), NightTheme.SURFACE_HI, 1.dp, NightTheme.STROKE)
+            Fx.pressable(this)
+            setOnClickListener { onClick() }
+        }
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18.dp, 18.dp, 18.dp, 10.dp)
+            addView(TextView(activity).apply {
+                text = L.tr("Quick settings", "Быстрые настройки")
+                textSize = 18f
+                setTextColor(NightTheme.TEXT)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            addView(TextView(activity).apply {
+                text = L.tr("Touch controls opacity", "Прозрачность кнопок")
+                textSize = 12f
+                setTextColor(NightTheme.TEXT_DIM)
+                setPadding(0, 10.dp, 0, 0)
+            })
+            addView(opacity)
+            addView(hudSwitch)
+            addView(entry(L.tr("Edit touch controls", "Изменить экранное управление")) {
+                dialog.dismiss()
+                setControllerVisible(true)
+                menuButton.visibility = View.GONE
+                editor.open()
+            }, LinearLayout.LayoutParams(-1, 44.dp).apply { topMargin = 8.dp })
+            addView(entry(L.tr("Restart in another performance mode…", "Перезапустить в другом режиме…")) {
+                dialog.dismiss()
+                val modes = PerformanceProfile.entries.filter { it != PerformanceProfile.CUSTOM }
+                AlertDialog.Builder(activity)
+                    .setTitle(L.tr("Performance mode", "Режим производительности"))
+                    .setSingleChoiceItems(modes.map { it.label }.toTypedArray(), modes.indexOf(currentProfile)) { chooser, which ->
+                        chooser.dismiss()
+                        onRestartWith(modes[which])
+                    }
+                    .setNegativeButton(L.tr("Cancel", "Отмена"), null)
+                    .show()
+            }, LinearLayout.LayoutParams(-1, 44.dp).apply { topMargin = 8.dp })
+        }
+        dialog = AlertDialog.Builder(activity).setView(content)
+            .setPositiveButton(L.tr("Close", "Закрыть"), null).create()
+        dialog.setOnDismissListener { controller.releaseAll() }
+        dialog.show()
+    }
+
     private fun setControllerVisible(visible: Boolean) {
         controller.releaseAll()
+        menuButton.visibility = if (visible) View.GONE else View.VISIBLE
         controller.visibility = if (visible) View.VISIBLE else View.GONE
         // Once SDL knows the virtual pad it stays connected; hiding only stops input.
         if (visible) NightlyFoxVirtualPad.setWanted(true)
@@ -192,6 +317,12 @@ class GameOverlays(
                 }
                 .setNegativeButton(L.tr("Cancel", "Отмена"), null)
                 .show()
+        }
+        if (currentProfile != PerformanceProfile.STABILITY) {
+            action(L.tr("Restart in Stability mode", "Перезапустить в режиме «Стабильность»")) {
+                dialog.dismiss()
+                onRestartWith(PerformanceProfile.STABILITY)
+            }
         }
         action(L.tr("Exit game", "Выйти из игры"), danger = true) {
             dialog.dismiss()

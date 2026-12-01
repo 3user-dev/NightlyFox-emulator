@@ -28,6 +28,8 @@ enum class PerformanceProfile(
     val limit30Fps: Boolean,
     /** TU_DEBUG=sysmem for Turnip drivers: fewer GMEM glitches, slower. */
     val turnipSysmem: Boolean,
+    /** Where the shader worker threads may run: "" = anywhere, "little" = slowest cores, "nonprime" = all but the fastest core. */
+    val shaderCores: String = "",
 ) {
     STABILITY(
         "stability", "Stability", "Стабильность",
@@ -35,6 +37,7 @@ enum class PerformanceProfile(
         "Самый холодный и лёгкий: 720p, масштаб 50%, лимит 30 FPS, 1 поток шейдеров, малый бюджет памяти. Для вылетов, перегрева и артефактов.",
         Resolution.HD_720, RenderScale.HALF, false,
         shaderThreads = 1, gpuMemoryBudgetMiB = 1536, stagingMiB = 64, yieldUs = 200, limit30Fps = true, turnipSysmem = true,
+        shaderCores = "little",
     ),
     BALANCED(
         "balanced", "Balanced", "Баланс",
@@ -42,6 +45,7 @@ enum class PerformanceProfile(
         "Хорошая картинка и умеренная нагрузка: 720p, масштаб 75%, без макс. частоты GPU, 2 потока шейдеров.",
         Resolution.HD_720, RenderScale.THREE_QUARTER, false,
         shaderThreads = 2, gpuMemoryBudgetMiB = 2048, stagingMiB = 96, yieldUs = 100, limit30Fps = false, turnipSysmem = false,
+        shaderCores = "nonprime",
     ),
     PERFORMANCE(
         "performance", "Performance", "Производительность",
@@ -55,6 +59,28 @@ enum class PerformanceProfile(
         "Best quality: 1080p at native scale, max GPU clock, automatic threads and memory. Needs a strong GPU and cooling.",
         "Лучшее качество: 1080p, родной масштаб, макс. частота GPU, потоки и память автоматически. Нужен мощный GPU и охлаждение.",
         Resolution.FULL_HD_1080, RenderScale.NATIVE, true,
+        shaderThreads = 0, gpuMemoryBudgetMiB = 0, stagingMiB = 128, yieldUs = 50, limit30Fps = false, turnipSysmem = false,
+    ),
+    PS5_SLIM(
+        "ps5_slim", "PS5 Slim", "PS5 Slim",
+        "Same GPU as the PS5, so the same picture: 1080p at 75% scale. Tuned to run cooler: no max GPU clock, shader work kept off the fastest CPU core.",
+        "Тот же GPU, что у PS5, поэтому та же картинка: 1080p, масштаб 75%. Настроена на меньший нагрев: без макс. частоты GPU, шейдеры не занимают самое быстрое ядро.",
+        Resolution.FULL_HD_1080, RenderScale.THREE_QUARTER, false,
+        shaderThreads = 2, gpuMemoryBudgetMiB = 3072, stagingMiB = 128, yieldUs = 100, limit30Fps = false, turnipSysmem = false,
+        shaderCores = "nonprime",
+    ),
+    PS5(
+        "ps5", "PS5", "PS5",
+        "Console-like picture: 1080p at 75% scale with max GPU clock and 3 shader threads. Needs a strong GPU.",
+        "Картинка как на консоли: 1080p, масштаб 75%, макс. частота GPU, 3 потока шейдеров. Нужен мощный GPU.",
+        Resolution.FULL_HD_1080, RenderScale.THREE_QUARTER, true,
+        shaderThreads = 3, gpuMemoryBudgetMiB = 3072, stagingMiB = 128, yieldUs = 50, limit30Fps = false, turnipSysmem = false,
+    ),
+    PS5_PRO(
+        "ps5_pro", "PS5 Pro", "PS5 Pro",
+        "Highest quality: 1440p at native scale and max GPU clock. Only for very strong GPUs. The emulator cannot switch on PS5 Pro-only game features; this raises the rendering resolution only.",
+        "Максимальное качество: 1440p, родной масштаб, макс. частота GPU. Только для очень мощных GPU. Эмулятор не включает функции игр, доступные только на PS5 Pro, это лишь повышает разрешение рендера.",
+        Resolution.QHD_1440, RenderScale.NATIVE, true,
         shaderThreads = 0, gpuMemoryBudgetMiB = 0, stagingMiB = 128, yieldUs = 50, limit30Fps = false, turnipSysmem = false,
     ),
     CUSTOM(
@@ -83,14 +109,25 @@ enum class PerformanceProfile(
         if (stagingMiB > 0) vars += EnvVar("KYTY_STAGING_MIB", stagingMiB.toString())
         if (yieldUs > 0) vars += EnvVar("KYTY_YIELD_US", yieldUs.toString())
         if (turnipSysmem) vars += EnvVar("TU_DEBUG", "sysmem")
+        if (shaderCores.isNotEmpty()) vars += EnvVar("KYTY_SHADER_CORES", shaderCores)
         return vars
     }
 
     fun mergeEnv(gameEnv: List<EnvVar>): List<EnvVar> =
         gameEnv + env().filter { added -> gameEnv.none { it.key == added.key } }
 
+    /** The profile [steps] tiers lighter (by estimated load); [CUSTOM] is never changed. */
+    fun lowered(steps: Int): PerformanceProfile {
+        val index = LADDER.indexOf(this)
+        if (index < 0 || steps <= 0) return this
+        return LADDER[(index - steps).coerceAtLeast(0)]
+    }
+
     companion object {
         val DEFAULT = BALANCED
+
+        /** Lightest to heaviest: internal pixels, GPU clock and CPU threads grow along the list. */
+        private val LADDER = listOf(STABILITY, BALANCED, PERFORMANCE, PS5_SLIM, PS5, MAXIMUM, PS5_PRO)
 
         fun fromStorage(value: String?): PerformanceProfile =
             entries.firstOrNull { it.storageValue == value } ?: DEFAULT
