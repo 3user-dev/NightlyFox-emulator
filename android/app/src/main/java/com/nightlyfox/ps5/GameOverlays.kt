@@ -128,6 +128,7 @@ class GameOverlays(
         when (control) {
             OverlayControl.PS -> showMenu(menuButton)
             OverlayControl.GEAR -> showQuickSettings()
+            OverlayControl.HIDE -> setControllerVisible(false)
             else -> Unit
         }
     }
@@ -256,11 +257,7 @@ class GameOverlays(
         val sheet = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18.dp, 20.dp, 18.dp, 18.dp)
-            background = GradientDrawable().apply {
-                setColor(NightTheme.SURFACE)
-                cornerRadius = 16.dp.toFloat()
-                setStroke(1.dp, NightTheme.STROKE)
-            }
+            background = NightTheme.glass(26.dp.toFloat())
         }
         fun heading(text: String, size: Float, color: Int = NightTheme.TEXT) = TextView(activity).apply {
             this.text = text
@@ -280,11 +277,8 @@ class GameOverlays(
                 gravity = Gravity.CENTER_VERTICAL
                 setTextColor(if (danger) Color.rgb(255, 165, 170) else NightTheme.TEXT)
                 setPadding(14.dp, 0, 12.dp, 0)
-                background = GradientDrawable().apply {
-                    cornerRadius = 12.dp.toFloat()
-                    setColor(if (danger) Color.rgb(70, 30, 41) else NightTheme.SURFACE_HI)
-                    setStroke(1.dp, if (danger) Color.rgb(132, 59, 69) else NightTheme.STROKE)
-                }
+                background = Glass.interactive(16.dp.toFloat(), if (danger) Color.rgb(255, 90, 100) else null)
+                Fx.pressable(this)
                 setOnClickListener { onClick() }
             }
             sheet.addView(button, LinearLayout.LayoutParams(-1, 44.dp).apply { bottomMargin = 10.dp })

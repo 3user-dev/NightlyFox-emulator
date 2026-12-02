@@ -37,9 +37,10 @@ object OverlayGeometry {
     }
 
     private fun shapeOf(control: OverlayControl, size: Float): Pair<Float, Float> = when (control.kind) {
-        ControlKind.BUTTON, ControlKind.DPAD, ControlKind.STICK, ControlKind.ACTION -> size to size
-        ControlKind.SHOULDER, ControlKind.TRIGGER -> size * 1.3f to size * 0.7f
-        ControlKind.PILL -> if (control == OverlayControl.TOUCHPAD) size * 3.0f to size * 0.8f else size * 1.8f to size * 0.75f
+        ControlKind.BUTTON, ControlKind.DPAD, ControlKind.STICK, ControlKind.ACTION,
+        ControlKind.SHOULDER, ControlKind.TRIGGER -> size to size
+        // The touch pad is a wide glass pad; Options is a tall capsule, as on the DualSense / PS Remote Play.
+        ControlKind.PILL -> if (control == OverlayControl.TOUCHPAD) size * 4.0f to size * 1.25f else size * 0.62f to size * 1.35f
     }
 
     /**

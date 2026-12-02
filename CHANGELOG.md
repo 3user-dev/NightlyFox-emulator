@@ -1,5 +1,13 @@
 # NightlyFox changelog
 
+## 1.13
+- Liquid Glass design: frosted translucent surfaces with a specular sheen and refractive rim across the launcher, a floating
+  glass tab bar, glass dialogs with background blur (where Android supports it) and a glass in-game menu.
+- New touch controller in the PS Remote Play style: glass diamond L1/L2/R1/R2, petal D-pad, glass face buttons, sticks with a
+  floating sphere, dotted touch pad, tall Options, PS, Settings and Hide buttons. Reset the layout in the editor to see it.
+- Removed the PS5 / PS5 Slim / PS5 Pro presets.
+- README with banner, Hollow Knight screenshot and a detailed description (English and Russian).
+
 ## 1.12
 - PS5-style start-up animation, animated PlayStation-symbol background, animated tab and page transitions, animated tiles,
   bottom bar with a sliding highlight, status chips (mode, GPU driver, controller), "Continue playing" card.

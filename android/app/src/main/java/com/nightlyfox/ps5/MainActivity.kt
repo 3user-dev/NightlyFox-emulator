@@ -421,8 +421,8 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------------------------------------
 
     private fun buildUi(): View {
-        window.statusBarColor = NightTheme.TOP_BAR
-        window.navigationBarColor = NightTheme.TOP_BAR
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
 
         folderPath = label(settings.gamesRoot, sizeSp = 12f, secondary = true).apply {
             maxLines = 2
@@ -433,8 +433,8 @@ class MainActivity : Activity() {
         message = label("", sizeSp = 11f, secondary = true).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(16.dp, 4.dp, 16.dp, 4.dp)
-            setBackgroundColor(NightTheme.SURFACE)
+            setPadding(18.dp, 8.dp, 18.dp, 8.dp)
+            background = NightTheme.glass(16.dp.toFloat())
             visibility = View.GONE
             setOnClickListener { messageAction?.invoke() }
         }
@@ -447,12 +447,10 @@ class MainActivity : Activity() {
         topBar = buildTopBar()
         bottomBar = buildBottomBar()
         val pages = FrameLayout(this).apply {
-            addView(backdrop, FrameLayout.LayoutParams(-1, -1))
             tabPages.forEach { addView(it, FrameLayout.LayoutParams(-1, -1)) }
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(NightTheme.BG)
             // Android 15 enforces edge-to-edge; reserve system bars/cutouts explicitly.
             setOnApplyWindowInsetsListener { view, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -461,11 +459,15 @@ class MainActivity : Activity() {
             }
             addView(topBar, LinearLayout.LayoutParams(-1, -2))
             addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(message, LinearLayout.LayoutParams(-1, -2))
-            addView(bottomBar, LinearLayout.LayoutParams(-1, -2))
+            addView(message, LinearLayout.LayoutParams(-1, -2).apply { setMargins(14.dp, 0, 14.dp, 6.dp) })
+            addView(bottomBar, LinearLayout.LayoutParams(-1, -2).apply { setMargins(18.dp, 2.dp, 18.dp, 12.dp) })
         }
         showTab(TAB_GAMES)
-        return root
+        // The animated backdrop spans the whole window (also behind the bars) so every glass surface has something to show through.
+        return FrameLayout(this).apply {
+            addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+            addView(root, FrameLayout.LayoutParams(-1, -1))
+        }
     }
 
     private fun iconButton(kind: IconDrawable.Kind, description: String, onClick: () -> Unit) = ImageView(this).apply {
@@ -490,7 +492,6 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(8.dp, 6.dp, 8.dp, 6.dp)
-            setBackgroundColor(NightTheme.TOP_BAR)
             addView(topBack, LinearLayout.LayoutParams(44.dp, 44.dp))
             addView(topLogo, LinearLayout.LayoutParams(34.dp, 34.dp).apply { marginStart = 6.dp })
             addView(topTitle, LinearLayout.LayoutParams(0, -2, 1f))
@@ -505,7 +506,8 @@ class MainActivity : Activity() {
         )
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(NightTheme.TOP_BAR)
+            background = NightTheme.glass(32.dp.toFloat())
+            setPadding(6.dp, 2.dp, 6.dp, 2.dp)
             items.forEach { (kind, title, index) ->
                 val icon = IconDrawable(kind, NightTheme.TEXT_DIM)
                 val text = label(title, sizeSp = 11f, secondary = true).apply {
@@ -513,10 +515,7 @@ class MainActivity : Activity() {
                     setPadding(0, 2.dp, 0, 0)
                 }
                 val pill = View(context).apply {
-                    background = NightTheme.rounded(
-                        16.dp.toFloat(),
-                        Color.argb(52, Color.red(NightTheme.ACCENT), Color.green(NightTheme.ACCENT), Color.blue(NightTheme.ACCENT)),
-                    )
+                    background = NightTheme.glass(18.dp.toFloat(), NightTheme.ACCENT)
                     alpha = 0f
                     scaleX = 0.5f
                 }
@@ -619,12 +618,7 @@ class MainActivity : Activity() {
         textSize = 11f
         setTextColor(NightTheme.TEXT)
         setPadding(12.dp, 7.dp, 12.dp, 7.dp)
-        background = NightTheme.rounded(
-            18.dp.toFloat(),
-            Color.argb(34, Color.red(color), Color.green(color), Color.blue(color)),
-            1.dp,
-            Color.argb(170, Color.red(color), Color.green(color), Color.blue(color)),
-        )
+        background = NightTheme.glass(18.dp.toFloat(), color)
         isFocusable = true
         Fx.pressable(this)
         setOnClickListener { onClick() }
@@ -656,16 +650,7 @@ class MainActivity : Activity() {
             visibility = View.GONE
             isFocusable = true
             setPadding(12.dp, 12.dp, 12.dp, 12.dp)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(
-                    Color.argb(130, Color.red(NightTheme.ACCENT_DEEP), Color.green(NightTheme.ACCENT_DEEP), Color.blue(NightTheme.ACCENT_DEEP)),
-                    NightTheme.SURFACE,
-                ),
-            ).apply {
-                cornerRadius = 20.dp.toFloat()
-                setStroke(1.dp, NightTheme.STROKE)
-            }
+            background = NightTheme.glass(24.dp.toFloat(), NightTheme.ACCENT_DEEP)
             addView(heroCover, LinearLayout.LayoutParams(76.dp, 76.dp))
             addView(
                 LinearLayout(context).apply {
@@ -712,7 +697,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(12.dp, 4.dp, 8.dp, 4.dp)
-            background = NightTheme.rounded(12.dp.toFloat(), NightTheme.SURFACE, 1.dp, NightTheme.STROKE)
+            background = NightTheme.glass(16.dp.toFloat(), Fx.PS_COLORS[1])
             addView(storageStatus, LinearLayout.LayoutParams(0, -2, 1f))
             addView(actionButton(L.tr("Allow", "Разрешить"), primary = true) { openAllFilesAccessSettings() })
         }
@@ -795,7 +780,7 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setPadding(16.dp, 12.dp, 16.dp, 12.dp)
-            background = NightTheme.rounded(14.dp.toFloat(), NightTheme.SURFACE, 1.dp, NightTheme.STROKE)
+            background = NightTheme.glass(20.dp.toFloat())
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -918,7 +903,7 @@ class MainActivity : Activity() {
         val badge = ImageView(this).apply {
             setImageDrawable(IconDrawable(kind, tint))
             setPadding(9.dp, 9.dp, 9.dp, 9.dp)
-            background = NightTheme.rounded(14.dp.toFloat(), Color.argb(40, Color.red(tint), Color.green(tint), Color.blue(tint)), 1.dp, Color.argb(120, Color.red(tint), Color.green(tint), Color.blue(tint)))
+            background = NightTheme.glass(14.dp.toFloat(), tint)
         }
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -930,7 +915,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             isFocusable = true
             setPadding(12.dp, 12.dp, 12.dp, 12.dp)
-            background = NightTheme.focusRing(16.dp.toFloat(), NightTheme.SURFACE, 2.dp, 1.dp)
+            background = NightTheme.focusRing(22.dp.toFloat(), NightTheme.SURFACE, 2.dp, 1.dp)
             addView(badge, LinearLayout.LayoutParams(44.dp, 44.dp))
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 14.dp })
             addView(ImageView(context).apply { setImageDrawable(IconDrawable(IconDrawable.Kind.CHEVRON, NightTheme.TEXT_DIM)) },
@@ -990,7 +975,7 @@ class MainActivity : Activity() {
             isFocusable = true
             setPadding(10.dp, 8.dp, 12.dp, 8.dp)
             background = if (selected) {
-                NightTheme.rounded(12.dp.toFloat(), NightTheme.SURFACE_HI, 2.dp, NightTheme.ACCENT)
+                GlassDrawable(14.dp.toFloat(), NightTheme.ACCENT, 0f, NightTheme.ACCENT, 2.dp.toFloat())
             } else {
                 NightTheme.focusRing(12.dp.toFloat(), NightTheme.SURFACE_HI, 2.dp, 1.dp)
             }
@@ -1051,9 +1036,6 @@ class MainActivity : Activity() {
                 L.tr("Halves the work for the CPU and GPU and cuts heat. Some games run slower in logic at 30 FPS. The Stability mode turns it on by itself.",
                     "Вдвое снижает работу CPU и GPU и нагрев. В некоторых играх логика замедляется при 30 FPS. Режим «Стабильность» включает его сам."),
                 toggle(L.tr("Limit games to 30 FPS", "Ограничить игры до 30 FPS"), settings.limit30Fps) { settings.limit30Fps = it }),
-            panel(L.tr("PS5, PS5 SLIM AND PS5 PRO", "PS5, PS5 SLIM И PS5 PRO"),
-                L.tr("PS5 and PS5 Slim have the same GPU, so they give the same picture; Slim is tuned to run cooler. PS5 Pro only raises the rendering resolution: the emulator cannot switch on features that games offer only on the real PS5 Pro.",
-                    "У PS5 и PS5 Slim одинаковый GPU, поэтому картинка та же; Slim настроен на меньший нагрев. PS5 Pro лишь повышает разрешение рендера: эмулятор не включает функции, которые игры предлагают только на настоящей PS5 Pro.")),
             panel(L.tr("LOWER RAM, CPU AND GPU LOAD", "МЕНЬШЕ НАГРУЗКИ НА RAM, CPU И GPU"),
                 L.tr("• RAM: smaller GPU memory budget and upload buffer in Stability and Balanced.\n• CPU: fewer shader threads and longer sleeps for idle game threads.\n• GPU: lower render scale, no max clock, optional 30 FPS cap.\nAlso close other apps before playing: the system keeps most of the RAM busy.",
                     "• RAM: меньший бюджет памяти GPU и буфер загрузки в режимах «Стабильность» и «Баланс».\n• CPU: меньше потоков шейдеров и длиннее сон простаивающих игровых потоков.\n• GPU: ниже масштаб рендера, без макс. частоты, по желанию лимит 30 FPS.\nТакже закройте другие приложения перед игрой: система держит большую часть RAM занятой."),
@@ -1188,7 +1170,7 @@ class MainActivity : Activity() {
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(14.dp, 10.dp, 14.dp, 12.dp)
-            background = NightTheme.rounded(16.dp.toFloat(), NightTheme.SURFACE, 1.dp, NightTheme.STROKE)
+            background = NightTheme.glass(22.dp.toFloat())
             addView(label(title, 12f, bold = true).apply { setTextColor(NightTheme.ACCENT) })
             addView(label(subtitle, 12f, secondary = true))
             items.forEach { addView(it) }

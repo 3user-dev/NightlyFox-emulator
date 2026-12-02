@@ -22,7 +22,7 @@ THEMES = {
 def argb(h): return "#FF" + h
 
 attrs = ['<?xml version="1.0" encoding="utf-8"?>', "<resources>"]
-for a in ("nfSurface", "nfSurfaceHi", "nfStroke", "nfAccent", "nfText", "nfTextDim"):
+for a in ("nfSurface", "nfSurfaceHi", "nfStroke", "nfAccent", "nfText", "nfTextDim", "nfGlass", "nfGlassRim"):
     attrs.append(f'    <attr name="{a}" format="color" />')
 attrs.append("</resources>")
 (RES / "values/attrs.xml").write_text("\n".join(attrs) + "\n")
@@ -36,6 +36,14 @@ def theme_items(t, dialog):
         "nfSurface": surf, "nfSurfaceHi": surfhi, "nfStroke": stroke, "nfAccent": acc, "nfText": text, "nfTextDim": dim,
     }
     lines = [f'        <item name="{k}">{argb(v)}</item>' for k, v in items.items()]
+    # Liquid Glass dialog body: translucent surface (blurred backdrop shows through) and a light rim.
+    glass = "D8FFFFFF" if light else "C2" + surf
+    rim = "40000000" if light else "66FFFFFF"
+    lines.append(f'        <item name="nfGlass">#{glass}</item>')
+    lines.append(f'        <item name="nfGlassRim">#{rim}</item>')
+    if dialog:
+        lines.append('        <item name="android:windowBackgroundBlurRadius">48dp</item>')
+        lines.append('        <item name="android:backgroundDimAmount">0.32</item>')
     lines.append(f'        <item name="android:windowLightStatusBar">{str(light).lower()}</item>')
     lines.append(f'        <item name="android:windowLightNavigationBar">{str(light).lower()}</item>')
     return lines
@@ -88,9 +96,9 @@ x += [
 
 (RES / "drawable/panel_surface.xml").write_text('''<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="?attr/nfSurface" />
-    <corners android:radius="16dp" />
-    <stroke android:width="1dp" android:color="?attr/nfStroke" />
+    <solid android:color="?attr/nfGlass" />
+    <corners android:radius="26dp" />
+    <stroke android:width="1dp" android:color="?attr/nfGlassRim" />
     <padding android:left="8dp" android:top="8dp" android:right="8dp" android:bottom="8dp" />
 </shape>
 ''')

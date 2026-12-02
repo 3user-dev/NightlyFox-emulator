@@ -10,6 +10,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -24,10 +25,12 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * PS5 DualSense-style on-screen controller. In play mode every touch is consumed (so SDL's tap-to-Cross fallback
- * never fires) and the combined [PadState] goes to [onPadState]; PS and Settings are actions, not pad buttons, and go
- * to [onAction]. Buttons animate: they shrink and glow while pressed. In edit mode controls are dragged (with a magnet
- * to the screen centre lines) and the selection is reported to the editor.
+ * Liquid-Glass DualSense controller in the style of PS Remote Play: glossy glass diamonds for L1/L2/R1/R2, a petal
+ * D-pad, glass face buttons with white symbols, glass sticks with a floating sphere, a dotted touch pad, tall Options,
+ * a PS button and small Settings / Hide icons. In play mode every touch is consumed (so SDL's tap-to-Cross fallback
+ * never fires) and the combined [PadState] goes to [onPadState]; PS, Settings and Hide are actions that go to
+ * [onAction]. Buttons shrink and light up while pressed. In edit mode controls are dragged (with a magnet to the centre
+ * lines) and the selection is reported to the editor.
  */
 @SuppressLint("ViewConstructor")
 class TouchControllerView(
@@ -72,6 +75,8 @@ class TouchControllerView(
 
     private val density = resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -84,7 +89,7 @@ class TouchControllerView(
     private val dashed = DashPathEffect(floatArrayOf(12f, 10f), 0f)
     private val rect = RectF()
     private val path = Path()
-    private val gearIcon = IconDrawable(IconDrawable.Kind.SETTINGS, Color.WHITE)
+    private val icon = IconDrawable(IconDrawable.Kind.SETTINGS, Color.WHITE)
 
     private fun currentBoxes(): Map<OverlayControl, ControlBox> {
         if (boxes.isEmpty() && width > 0 && height > 0) {
@@ -179,7 +184,7 @@ class TouchControllerView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        val alpha = (layout.opacity * 255).toInt().coerceIn(30, 255)
+        val alpha = (layout.opacity * 255).toInt().coerceIn(40, 255)
         var animating = false
         currentBoxes().forEach { (control, box) ->
             val visible = layout.placement(control).visible
@@ -192,24 +197,24 @@ class TouchControllerView(
                 press[index] = glow
             }
             val a = if (visible) alpha else alpha / 2
-            stroke.pathEffect = if (visible) null else dashed
-            val scale = 1f - 0.08f * glow
+            rim.pathEffect = if (visible) null else dashed
+            val scale = 1f - 0.07f * glow
             canvas.save()
             canvas.scale(scale, scale, box.centerX, box.centerY)
             when (control.kind) {
                 ControlKind.BUTTON -> if (control == OverlayControl.L3 || control == OverlayControl.R3) {
-                    drawStickClick(canvas, control, box, glow, a)
+                    drawSmallButton(canvas, control, box, glow, a)
                 } else {
                     drawFaceButton(canvas, control, box, glow, a)
                 }
-                ControlKind.SHOULDER, ControlKind.TRIGGER -> drawShoulder(canvas, control, box, glow, a)
-                ControlKind.PILL -> drawPill(canvas, control, box, glow, a)
+                ControlKind.SHOULDER, ControlKind.TRIGGER -> drawDiamond(canvas, control, box, glow, a)
+                ControlKind.PILL -> if (control == OverlayControl.TOUCHPAD) drawTouchPad(canvas, box, glow, a) else drawOptions(canvas, control, box, glow, a)
                 ControlKind.DPAD -> drawDpad(canvas, box, a)
                 ControlKind.STICK -> drawStick(canvas, control, box, glow, a)
                 ControlKind.ACTION -> drawAction(canvas, control, box, glow, a)
             }
             canvas.restore()
-            stroke.pathEffect = null
+            rim.pathEffect = null
             if (editMode && control == selected) drawSelection(canvas, box)
         }
         if (editMode && dragging) drawGuides(canvas)
@@ -238,61 +243,68 @@ class TouchControllerView(
 
     private fun isPressed(control: OverlayControl): Boolean = touches.values.any { it.control == control }
 
-    /** Glass body: dark translucent fill, ring in the button's own colour, soft halo and tinted fill while pressed. */
-    private fun base(canvas: Canvas, box: ControlBox, glow: Float, alpha: Int, round: Boolean, accent: Int = Color.WHITE) {
-        val radius = box.height / 2f
-        if (glow > 0f) {
-            fill.shader = RadialGradient(
-                box.centerX, box.centerY, box.width * 0.95f,
-                Color.argb((150 * glow * alpha / 255f).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent)),
-                Color.TRANSPARENT, Shader.TileMode.CLAMP,
-            )
-            canvas.drawCircle(box.centerX, box.centerY, box.width * 0.95f, fill)
-            fill.shader = null
-        }
-        fill.color = if (glow > 0.5f) accent else GLASS_FILL
-        fill.alpha = (alpha * (0.62f - 0.28f * glow)).toInt()
-        stroke.color = accent
-        stroke.alpha = alpha
-        stroke.strokeWidth = box.height * 0.05f
-        rect.set(box.left, box.top, box.right, box.bottom)
-        if (round) {
-            canvas.drawOval(rect, fill)
-            canvas.drawOval(rect, stroke)
-            // Fine inner ring for a more detailed, machined look.
-            stroke.alpha = alpha / 3
-            stroke.strokeWidth = box.height * 0.018f
-            canvas.drawCircle(box.centerX, box.centerY, radius * 0.84f, stroke)
-        } else {
-            canvas.drawRoundRect(rect, radius, radius, fill)
-            canvas.drawRoundRect(rect, radius, radius, stroke)
-        }
+    private fun white(alpha: Float): Int = Color.argb(alpha.toInt().coerceIn(0, 255), 255, 255, 255)
+
+    /**
+     * Liquid-glass body: a milky translucent fill that brightens with [glow], a specular sheen across the upper half
+     * and a rim that is bright at the top-left and fades towards the bottom-right.
+     */
+    private fun glassBody(canvas: Canvas, l: Float, t: Float, r: Float, b: Float, radius: Float, alpha: Int, glow: Float) {
+        val a = alpha / 255f
+        rect.set(l, t, r, b)
+        fill.shader = LinearGradient(0f, t, 0f, b, white((78f + 110f * glow) * a), white((26f + 70f * glow) * a), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius, radius, fill)
+        sheen.shader = LinearGradient(0f, t, 0f, t + (b - t) * 0.55f, white(95f * a), white(0f), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius, radius, sheen)
+        val width = maxOf(1.4f * density, (b - t) * 0.022f)
+        rim.strokeWidth = width
+        rim.shader = LinearGradient(
+            l, t, r, b,
+            intArrayOf(white(235f * a), white(30f * a), white(150f * a)),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
+        )
+        rect.set(l + width / 2f, t + width / 2f, r - width / 2f, b - width / 2f)
+        canvas.drawRoundRect(rect, maxOf(0f, radius - width / 2f), maxOf(0f, radius - width / 2f), rim)
+    }
+
+    private fun glassCircle(canvas: Canvas, cx: Float, cy: Float, radius: Float, alpha: Int, glow: Float) =
+        glassBody(canvas, cx - radius, cy - radius, cx + radius, cy + radius, radius, alpha, glow)
+
+    private fun label(canvas: Canvas, value: String, cx: Float, cy: Float, size: Float, alpha: Int) {
+        text.color = Color.WHITE
+        text.alpha = alpha
+        text.textSize = size
+        canvas.drawText(value, cx, cy - (text.ascent() + text.descent()) / 2f, text)
+    }
+
+    /** L1 / L2 / R1 / R2: a rounded glass diamond with an upright label. */
+    private fun drawDiamond(canvas: Canvas, control: OverlayControl, box: ControlBox, glow: Float, alpha: Int) {
+        val side = box.width / 1.4142f * 0.97f
+        canvas.save()
+        canvas.rotate(45f, box.centerX, box.centerY)
+        glassBody(canvas, box.centerX - side / 2f, box.centerY - side / 2f, box.centerX + side / 2f, box.centerY + side / 2f, side * 0.32f, alpha, glow)
+        canvas.restore()
+        label(canvas, control.label, box.centerX, box.centerY, box.width * 0.30f, alpha)
     }
 
     private fun drawFaceButton(canvas: Canvas, control: OverlayControl, box: ControlBox, glow: Float, alpha: Int) {
-        val accent = when (control) {
-            OverlayControl.CROSS -> Fx_CROSS
-            OverlayControl.CIRCLE -> Fx_CIRCLE
-            OverlayControl.SQUARE -> Fx_SQUARE
-            OverlayControl.TRIANGLE -> Fx_TRIANGLE
-            else -> Color.WHITE
-        }
-        base(canvas, box, glow, alpha, round = true, accent = accent)
-        val r = box.width * 0.24f
+        val radius = box.width / 2f
+        glassCircle(canvas, box.centerX, box.centerY, radius, alpha, glow)
+        val r = box.width * 0.2f
         val cx = box.centerX
         val cy = box.centerY
-        stroke.strokeWidth = box.width * 0.09f
-        stroke.color = if (glow > 0.5f) Color.WHITE else accent
+        stroke.color = Color.WHITE
         stroke.alpha = alpha
+        stroke.strokeWidth = box.width * 0.065f
         when (control) {
             OverlayControl.CROSS -> {
                 canvas.drawLine(cx - r, cy - r, cx + r, cy + r, stroke)
                 canvas.drawLine(cx - r, cy + r, cx + r, cy - r, stroke)
             }
-            OverlayControl.CIRCLE -> canvas.drawCircle(cx, cy, r * 1.05f, stroke)
+            OverlayControl.CIRCLE -> canvas.drawCircle(cx, cy, r * 1.08f, stroke)
             OverlayControl.SQUARE -> {
-                rect.set(cx - r * 0.9f, cy - r * 0.9f, cx + r * 0.9f, cy + r * 0.9f)
-                canvas.drawRoundRect(rect, r * 0.18f, r * 0.18f, stroke)
+                rect.set(cx - r * 0.92f, cy - r * 0.92f, cx + r * 0.92f, cy + r * 0.92f)
+                canvas.drawRoundRect(rect, r * 0.14f, r * 0.14f, stroke)
             }
             OverlayControl.TRIANGLE -> {
                 path.reset()
@@ -302,180 +314,103 @@ class TouchControllerView(
                 path.close()
                 canvas.drawPath(path, stroke)
             }
-            else -> label(canvas, control.label, box, alpha)
+            else -> label(canvas, control.label, cx, cy, box.width * 0.34f, alpha)
         }
     }
 
-    /** L3 / R3: a stick-click button with a small stick glyph and its label. */
-    private fun drawStickClick(canvas: Canvas, control: OverlayControl, box: ControlBox, glow: Float, alpha: Int) {
-        base(canvas, box, glow, alpha, round = true, accent = PILL_ACCENT)
-        val cx = box.centerX
-        val cy = box.centerY - box.height * 0.12f
-        stroke.color = Color.WHITE
-        stroke.alpha = alpha
-        stroke.strokeWidth = box.height * 0.045f
-        canvas.drawCircle(cx, cy, box.height * 0.2f, stroke)
+    /** L3 / R3: a small glass button with the stick label. */
+    private fun drawSmallButton(canvas: Canvas, control: OverlayControl, box: ControlBox, glow: Float, alpha: Int) {
+        glassCircle(canvas, box.centerX, box.centerY, box.width / 2f, alpha, glow)
+        label(canvas, control.label, box.centerX, box.centerY, box.width * 0.36f, alpha)
+    }
+
+    private fun drawTouchPad(canvas: Canvas, box: ControlBox, glow: Float, alpha: Int) {
+        glassBody(canvas, box.left, box.top, box.right, box.bottom, box.height * 0.2f, alpha, glow)
+        // Fine dot grid like the DualSense touch surface.
+        fill.shader = null
         fill.color = Color.WHITE
-        fill.alpha = alpha
-        canvas.drawCircle(cx, cy, box.height * 0.08f, fill)
-        text.color = Color.WHITE
-        text.alpha = alpha
-        text.textSize = box.height * 0.24f
-        canvas.drawText(control.label, cx, box.centerY + box.height * 0.33f, text)
-    }
-
-    private fun drawShoulder(canvas: Canvas, control: OverlayControl, box: ControlBox, glow: Float, alpha: Int) {
-        base(canvas, box, glow, alpha, round = false, accent = PILL_ACCENT)
-        label(canvas, control.label, box, alpha)
-        if (control.kind == ControlKind.TRIGGER) {
-            // Trigger travel hint: a short bar along the top edge.
-            fill.color = Color.WHITE
-            fill.alpha = alpha / 2
-            val barWidth = box.width * 0.4f
-            rect.set(box.centerX - barWidth / 2f, box.top + box.height * 0.12f, box.centerX + barWidth / 2f, box.top + box.height * 0.2f)
-            canvas.drawRoundRect(rect, 6f, 6f, fill)
-        }
-    }
-
-    private fun drawPill(canvas: Canvas, control: OverlayControl, box: ControlBox, glow: Float, alpha: Int) {
-        base(canvas, box, glow, alpha, round = false, accent = PILL_ACCENT)
-        if (control == OverlayControl.OPTIONS) {
-            // Three short lines, as on the DualSense Options button.
-            stroke.color = Color.WHITE
-            stroke.alpha = alpha
-            stroke.strokeWidth = box.height * 0.08f
-            val half = box.height * 0.28f
-            for (i in -1..1) {
-                val y = box.centerY + i * box.height * 0.22f
-                canvas.drawLine(box.centerX - half, y, box.centerX + half, y, stroke)
+        fill.alpha = (alpha * 0.4f).toInt()
+        val step = box.height * 0.16f
+        val dot = step * 0.1f
+        var y = box.top + step * 1.2f
+        while (y < box.bottom - step) {
+            var x = box.left + step * 1.2f
+            while (x < box.right - step) {
+                canvas.drawCircle(x, y, dot, fill)
+                x += step
             }
-        } else {
-            label(canvas, control.label, box, alpha)
+            y += step
         }
+    }
+
+    /** Options: a tall glass capsule with its name above, as on the DualSense. */
+    private fun drawOptions(canvas: Canvas, control: OverlayControl, box: ControlBox, glow: Float, alpha: Int) {
+        glassBody(canvas, box.left, box.top, box.right, box.bottom, box.width / 2f, alpha, glow)
+        label(canvas, control.label, box.centerX, box.top - box.width * 0.5f, box.width * 0.42f, (alpha * 0.8f).toInt())
     }
 
     private fun drawAction(canvas: Canvas, control: OverlayControl, box: ControlBox, glow: Float, alpha: Int) {
-        val accent = if (control == OverlayControl.PS) PS_ACCENT else PILL_ACCENT
-        base(canvas, box, glow, alpha, round = true, accent = accent)
-        if (control == OverlayControl.GEAR) {
-            val inset = box.width * 0.24f
-            gearIcon.color = Color.WHITE
-            gearIcon.alpha = alpha
-            gearIcon.setBounds((box.left + inset).toInt(), (box.top + inset).toInt(), (box.right - inset).toInt(), (box.bottom - inset).toInt())
-            gearIcon.draw(canvas)
-        } else {
-            text.color = Color.WHITE
-            text.alpha = alpha
-            text.textSize = box.height * 0.40f
-            text.textSkewX = -0.18f
-            canvas.drawText("PS", box.centerX, box.centerY - (text.ascent() + text.descent()) / 2f, text)
-            text.textSkewX = 0f
+        when (control) {
+            OverlayControl.PS -> {
+                glassCircle(canvas, box.centerX, box.centerY, box.width / 2f, alpha, glow)
+                text.textSkewX = -0.18f
+                label(canvas, "PS", box.centerX, box.centerY, box.height * 0.40f, alpha)
+                text.textSkewX = 0f
+            }
+            else -> {
+                // Settings and Hide are bare icons, like the corner controls of PS Remote Play.
+                if (glow > 0f) glassCircle(canvas, box.centerX, box.centerY, box.width * 0.5f, alpha, glow)
+                val inset = box.width * 0.22f
+                icon.color = Color.WHITE
+                icon.alpha = (alpha * 0.9f).toInt()
+                icon.setBounds((box.left + inset).toInt(), (box.top + inset).toInt(), (box.right - inset).toInt(), (box.bottom - inset).toInt())
+                icon.draw(canvas)
+            }
         }
     }
 
-    private fun label(canvas: Canvas, value: String, box: ControlBox, alpha: Int) {
-        text.color = Color.WHITE
-        text.alpha = alpha
-        text.textSize = minOf(box.height * 0.42f, box.width * 0.9f / value.length.coerceAtLeast(2) * 1.7f)
-        canvas.drawText(value, box.centerX, box.centerY - (text.ascent() + text.descent()) / 2f, text)
-    }
-
+    /** Four separate glass petals instead of a cross. */
     private fun drawDpad(canvas: Canvas, box: ControlBox, alpha: Int) {
         val third = box.width / 3f
+        val gap = third * 0.07f
         val arms = listOf(
-            PadButton.UP to RectF(box.left + third, box.top, box.right - third, box.top + third * 1.1f),
-            PadButton.DOWN to RectF(box.left + third, box.bottom - third * 1.1f, box.right - third, box.bottom),
-            PadButton.LEFT to RectF(box.left, box.top + third, box.left + third * 1.1f, box.bottom - third),
-            PadButton.RIGHT to RectF(box.right - third * 1.1f, box.top + third, box.right, box.bottom - third),
+            PadButton.UP to RectF(box.left + third + gap, box.top, box.right - third - gap, box.top + third * 1.1f - gap),
+            PadButton.DOWN to RectF(box.left + third + gap, box.bottom - third * 1.1f + gap, box.right - third - gap, box.bottom),
+            PadButton.LEFT to RectF(box.left, box.top + third + gap, box.left + third * 1.1f - gap, box.bottom - third - gap),
+            PadButton.RIGHT to RectF(box.right - third * 1.1f + gap, box.top + third + gap, box.right, box.bottom - third - gap),
         )
-        stroke.color = Color.WHITE
-        stroke.alpha = alpha
-        stroke.strokeWidth = box.height * 0.02f
-        val a = third * 0.2f
         arms.forEach { (direction, arm) ->
             val pressed = direction in state.buttons
-            fill.color = if (pressed) Color.WHITE else GLASS_FILL
-            fill.alpha = alpha * (if (pressed) 2 else 3) / 5
-            canvas.drawRoundRect(arm, third * 0.22f, third * 0.22f, fill)
-            canvas.drawRoundRect(arm, third * 0.22f, third * 0.22f, stroke)
-            // Arrow head pointing outwards, so the pad reads as a D-pad even at low opacity.
-            val cx = arm.centerX()
-            val cy = arm.centerY()
-            path.reset()
-            when (direction) {
-                PadButton.UP -> { path.moveTo(cx, cy - a); path.lineTo(cx - a, cy + a * 0.8f); path.lineTo(cx + a, cy + a * 0.8f) }
-                PadButton.DOWN -> { path.moveTo(cx, cy + a); path.lineTo(cx - a, cy - a * 0.8f); path.lineTo(cx + a, cy - a * 0.8f) }
-                PadButton.LEFT -> { path.moveTo(cx - a, cy); path.lineTo(cx + a * 0.8f, cy - a); path.lineTo(cx + a * 0.8f, cy + a) }
-                else -> { path.moveTo(cx + a, cy); path.lineTo(cx - a * 0.8f, cy - a); path.lineTo(cx - a * 0.8f, cy + a) }
-            }
-            path.close()
-            fill.color = if (pressed) GLASS_FILL else Color.WHITE
-            fill.alpha = alpha * 4 / 5
-            canvas.drawPath(path, fill)
+            glassBody(canvas, arm.left, arm.top, arm.right, arm.bottom, third * 0.42f, alpha, if (pressed) 1f else 0f)
         }
-        // Centre hub.
-        fill.color = GLASS_FILL
-        fill.alpha = alpha * 3 / 5
-        canvas.drawCircle(box.centerX, box.centerY, third * 0.42f, fill)
-        stroke.alpha = alpha / 2
-        canvas.drawCircle(box.centerX, box.centerY, third * 0.42f, stroke)
     }
 
     private fun drawStick(canvas: Canvas, control: OverlayControl, box: ControlBox, glow: Float, alpha: Int) {
         val radius = box.width / 2f
-        fill.color = IDLE_FILL
-        fill.alpha = alpha / 2
-        stroke.color = Color.WHITE
-        stroke.alpha = alpha
-        stroke.strokeWidth = box.width * 0.02f
-        canvas.drawCircle(box.centerX, box.centerY, radius, fill)
-        canvas.drawCircle(box.centerX, box.centerY, radius, stroke)
-        // Direction chevrons around the rim.
-        stroke.alpha = alpha * 2 / 3
-        stroke.strokeWidth = box.width * 0.016f
-        val chevron = radius * 0.07f
-        val rim = radius * 0.86f
-        for (k in 0 until 4) {
-            canvas.save()
-            canvas.rotate(k * 90f, box.centerX, box.centerY)
-            path.reset()
-            path.moveTo(box.centerX - chevron, box.centerY - rim + chevron)
-            path.lineTo(box.centerX, box.centerY - rim)
-            path.lineTo(box.centerX + chevron, box.centerY - rim + chevron)
-            canvas.drawPath(path, stroke)
-            canvas.restore()
-        }
-        stroke.alpha = alpha / 4
-        canvas.drawCircle(box.centerX, box.centerY, radius * 0.7f, stroke)
+        glassCircle(canvas, box.centerX, box.centerY, radius, (alpha * 0.8f).toInt(), glow * 0.5f)
         val touch = touches.values.lastOrNull { it.control == control }
         val (kx, ky) = touch?.let { PadGeometry.knobOffset(it.x - box.centerX, it.y - box.centerY, radius * 0.6f) } ?: (0f to 0f)
-        if (touch != null) {
-            fill.color = PS_ACCENT
-            fill.alpha = alpha / 3
-            canvas.drawCircle(box.centerX + kx, box.centerY + ky, radius * 0.62f, fill)
-        }
-        fill.color = if (touch != null) Color.rgb(205, 212, 228) else KNOB_FILL
-        fill.alpha = alpha
-        stroke.color = Color.WHITE
-        stroke.alpha = alpha
-        stroke.strokeWidth = box.width * 0.02f
-        canvas.drawCircle(box.centerX + kx, box.centerY + ky, radius * 0.4f, fill)
-        canvas.drawCircle(box.centerX + kx, box.centerY + ky, radius * 0.4f, stroke)
-        stroke.alpha = alpha / 3
-        canvas.drawCircle(box.centerX + kx, box.centerY + ky, radius * 0.22f, stroke)
+        val sx = box.centerX + kx
+        val sy = box.centerY + ky
+        val sphere = radius * 0.42f
+        // A floating glass sphere: radial light from the top-left, soft rim.
+        fill.shader = RadialGradient(
+            sx - sphere * 0.35f, sy - sphere * 0.4f, sphere * 1.5f,
+            white((if (touch != null) 235f else 175f) * alpha / 255f), white(40f * alpha / 255f), Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(sx, sy, sphere, fill)
+        fill.shader = null
+        rim.strokeWidth = maxOf(1.4f * density, sphere * 0.06f)
+        rim.shader = LinearGradient(
+            sx - sphere, sy - sphere, sx + sphere, sy + sphere,
+            intArrayOf(white(240f * alpha / 255f), white(40f * alpha / 255f), white(160f * alpha / 255f)),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(sx, sy, sphere - rim.strokeWidth / 2f, rim)
     }
 
     private companion object {
         const val MAGNET = 0.012f
-        val GLASS_FILL = Color.rgb(12, 14, 20)
-        val PILL_ACCENT = Color.rgb(205, 212, 228)
-        val PS_ACCENT = Color.rgb(77, 163, 255)
-        val IDLE_FILL = Color.rgb(20, 20, 24)
-        val KNOB_FILL = Color.rgb(60, 60, 68)
         val SELECTION = Color.rgb(255, 196, 0)
-        val Fx_CROSS = Color.rgb(124, 178, 232)
-        val Fx_CIRCLE = Color.rgb(255, 102, 102)
-        val Fx_SQUARE = Color.rgb(232, 149, 200)
-        val Fx_TRIANGLE = Color.rgb(64, 224, 176)
     }
 }

@@ -6,4 +6,6 @@
     <attr name="nfAccent" format="color" />
     <attr name="nfText" format="color" />
     <attr name="nfTextDim" format="color" />
+    <attr name="nfGlass" format="color" />
+    <attr name="nfGlassRim" format="color" />
 </resources>

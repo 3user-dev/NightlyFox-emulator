@@ -61,28 +61,6 @@ enum class PerformanceProfile(
         Resolution.FULL_HD_1080, RenderScale.NATIVE, true,
         shaderThreads = 0, gpuMemoryBudgetMiB = 0, stagingMiB = 128, yieldUs = 50, limit30Fps = false, turnipSysmem = false,
     ),
-    PS5_SLIM(
-        "ps5_slim", "PS5 Slim", "PS5 Slim",
-        "Same GPU as the PS5, so the same picture: 1080p at 75% scale. Tuned to run cooler: no max GPU clock, shader work kept off the fastest CPU core.",
-        "Тот же GPU, что у PS5, поэтому та же картинка: 1080p, масштаб 75%. Настроена на меньший нагрев: без макс. частоты GPU, шейдеры не занимают самое быстрое ядро.",
-        Resolution.FULL_HD_1080, RenderScale.THREE_QUARTER, false,
-        shaderThreads = 2, gpuMemoryBudgetMiB = 3072, stagingMiB = 128, yieldUs = 100, limit30Fps = false, turnipSysmem = false,
-        shaderCores = "nonprime",
-    ),
-    PS5(
-        "ps5", "PS5", "PS5",
-        "Console-like picture: 1080p at 75% scale with max GPU clock and 3 shader threads. Needs a strong GPU.",
-        "Картинка как на консоли: 1080p, масштаб 75%, макс. частота GPU, 3 потока шейдеров. Нужен мощный GPU.",
-        Resolution.FULL_HD_1080, RenderScale.THREE_QUARTER, true,
-        shaderThreads = 3, gpuMemoryBudgetMiB = 3072, stagingMiB = 128, yieldUs = 50, limit30Fps = false, turnipSysmem = false,
-    ),
-    PS5_PRO(
-        "ps5_pro", "PS5 Pro", "PS5 Pro",
-        "Highest quality: 1440p at native scale and max GPU clock. Only for very strong GPUs. The emulator cannot switch on PS5 Pro-only game features; this raises the rendering resolution only.",
-        "Максимальное качество: 1440p, родной масштаб, макс. частота GPU. Только для очень мощных GPU. Эмулятор не включает функции игр, доступные только на PS5 Pro, это лишь повышает разрешение рендера.",
-        Resolution.QHD_1440, RenderScale.NATIVE, true,
-        shaderThreads = 0, gpuMemoryBudgetMiB = 0, stagingMiB = 128, yieldUs = 50, limit30Fps = false, turnipSysmem = false,
-    ),
     CUSTOM(
         "custom", "Custom", "Свой",
         "Uses the manual resolution, render scale and GPU clock from Settings → Graphics.",
@@ -127,7 +105,7 @@ enum class PerformanceProfile(
         val DEFAULT = BALANCED
 
         /** Lightest to heaviest: internal pixels, GPU clock and CPU threads grow along the list. */
-        private val LADDER = listOf(STABILITY, BALANCED, PERFORMANCE, PS5_SLIM, PS5, MAXIMUM, PS5_PRO)
+        private val LADDER = listOf(STABILITY, BALANCED, PERFORMANCE, MAXIMUM)
 
         fun fromStorage(value: String?): PerformanceProfile =
             entries.firstOrNull { it.storageValue == value } ?: DEFAULT

@@ -1,6 +1,7 @@
 package com.nightlyfox.ps5
 
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 
@@ -73,14 +74,13 @@ object NightTheme {
             if (strokePx > 0) setStroke(strokePx, stroke)
         }
 
+    /** A Liquid Glass surface (see [GlassDrawable]); [tint] adds a coloured glow from the top-left. */
+    fun glass(radiusPx: Float, tint: Int? = null): Drawable = GlassDrawable(radiusPx, tint)
+
     /**
-     * Card background: an accent ring while focused (gamepad, D-pad or keyboard navigation), a thicker ring
-     * while pressed, and a thin outline otherwise.
+     * Interactive glass background: brightens while pressed and shows an accent ring while focused. A [fill] equal to
+     * [ACCENT_DEEP] (primary buttons) tints the glass with the accent colour.
      */
     fun focusRing(radiusPx: Float, fill: Int, ringPx: Int, idlePx: Int): StateListDrawable =
-        StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), rounded(radiusPx, fill, ringPx, ACCENT))
-            addState(intArrayOf(android.R.attr.state_pressed), rounded(radiusPx, SURFACE_HI, ringPx, ACCENT))
-            addState(intArrayOf(), rounded(radiusPx, fill, idlePx, STROKE))
-        }
+        Glass.interactive(radiusPx, if (fill == ACCENT_DEEP) ACCENT_DEEP else null, maxOf(ringPx, 2).toFloat())
 }

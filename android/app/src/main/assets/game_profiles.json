@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_comment": "Community-tested recommendations: title ID -> performance mode. Modes: stability, balanced, performance, maximum, ps5_slim, ps5, ps5_pro.",
+  "_comment": "Community-tested recommendations: title ID -> performance mode. Modes: stability, balanced, performance, maximum.",
   "games": {
     "PPSA17221": {
       "name": "Minecraft",
